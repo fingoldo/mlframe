@@ -14,8 +14,10 @@ import pathlib
 
 import pytest
 
-from tests.test_meta._one_pass import one_pass
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._gates_pass import pass_scan, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _SRC = pathlib.Path(__file__).resolve().parents[2] / "src"
 
@@ -39,7 +41,7 @@ def _package_files(package: str) -> list:
 def _fitted_attrs_in_file(path: pathlib.Path) -> set:
     """Every ``self.<name>_ = ...`` target in one module, excluding the double-underscore dunder form."""
     names: set = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for node in ast.walk(tree_of(path)):
         if isinstance(node, ast.Assign):
             targets = node.targets
         elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
@@ -53,7 +55,7 @@ def _fitted_attrs_in_file(path: pathlib.Path) -> set:
     return names
 
 
-_SCAN = one_pass.scan(lambda: [p for selector in _SELECTORS for p in _package_files(selector[1])], _fitted_attrs_in_file)
+_SCAN = pass_scan(lambda: [p for selector in _SELECTORS for p in _package_files(selector[1])], _fitted_attrs_in_file)
 
 
 def _assigned_fitted_attrs(package: str) -> set:

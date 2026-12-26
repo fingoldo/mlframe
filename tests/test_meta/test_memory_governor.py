@@ -137,11 +137,11 @@ def test_a_tree_that_does_not_fit_is_returned_correct_and_not_kept(tmp_path, mon
     first.write_text(first_text, encoding="utf-8")
     second.write_text(second_text, encoding="utf-8")
     monkeypatch.setenv("MLFRAME_META_CACHE_MB", "2")  # own share 1 MB: one tree costs about 0.7 MB, two do not fit
-    kept_first = cache_module.parsed_ast(first)
-    refused = cache_module.parsed_ast(second)
-    assert cache_module.parsed_ast(first) is kept_first
-    assert ast.dump(refused) == ast.dump(ast.parse(second_text))
-    assert cache_module.parsed_ast(second) is not refused, "a tree the budget refused is parsed again, not remembered"
+    kept_first = cache_module.parsed_ast(first)  # one-parse-ok: tests the parse cache on tmp files
+    refused = cache_module.parsed_ast(second)  # one-parse-ok: tests the parse cache on tmp files
+    assert cache_module.parsed_ast(first) is kept_first  # one-parse-ok: tests the parse cache on tmp files
+    assert ast.dump(refused) == ast.dump(ast.parse(second_text))  # one-parse-ok: tests the parse cache on tmp files
+    assert cache_module.parsed_ast(second) is not refused, "a tree the budget refused is parsed again, not remembered"  # one-parse-ok: tests the parse cache on tmp files
     assert second not in cache_module._TREES
 
 
@@ -174,7 +174,7 @@ def test_giving_the_heap_back_shrinks_the_resident_set_and_drops_the_kept_trees(
 
     import psutil
 
-    trees = [ast.parse("def f(a, b):\n    return [a + i * b for i in range(10)]\n" * 40) for _ in range(4000)]
+    trees = [ast.parse("def f(a, b):\n    return [a + i * b for i in range(10)]\n" * 40) for _ in range(4000)]  # one-parse-ok: tests the parse cache on tmp files
     del trees
     gc.collect()
     before = psutil.Process().memory_info().rss

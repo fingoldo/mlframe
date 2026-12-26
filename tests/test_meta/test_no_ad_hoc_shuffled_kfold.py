@@ -11,9 +11,11 @@ import ast
 from pathlib import Path
 
 import mlframe
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = ("training/composite/discovery", "training/composite/ensemble", "training/core/_phase_composite_post_xt_ensemble")
@@ -43,11 +45,11 @@ def _files() -> list:
 
 def _constructions_in_file(path):
     """What one file contributes to this check."""
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     return None if tree is None else list(_shuffled_constructions(tree))
 
 
-_SCAN = one_pass.scan(_files, _constructions_in_file)
+_SCAN = pass_scan(_files, _constructions_in_file)
 
 
 def test_shuffled_kfold_is_built_only_by_the_splitter_factory():

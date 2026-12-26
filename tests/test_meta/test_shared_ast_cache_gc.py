@@ -22,7 +22,7 @@ def test_the_collector_is_off_during_the_parse_and_on_after(tmp_path, monkeypatc
     seen: list[bool] = []
     real = ast.parse
     monkeypatch.setattr(cache_module.ast, "parse", lambda *a, **k: seen.append(gc.isenabled()) or real(*a, **k))
-    tree = cache_module.parsed_ast(path)
+    tree = cache_module.parsed_ast(path)  # one-parse-ok: tests the parse cache on a tmp file
     assert isinstance(tree, ast.Module)
     assert seen == [False]
     assert gc.isenabled()
@@ -31,7 +31,7 @@ def test_the_collector_is_off_during_the_parse_and_on_after(tmp_path, monkeypatc
 def test_a_syntax_error_returns_none_and_restores_the_collector(tmp_path):
     """An unparsable module gives None and still hands the collector back."""
     path = _write(tmp_path, "m2.py", "def broken(:\n")
-    assert cache_module.parsed_ast(path) is None
+    assert cache_module.parsed_ast(path) is None  # one-parse-ok: tests the parse cache on a tmp file
     assert gc.isenabled()
 
 
@@ -40,7 +40,7 @@ def test_a_collector_that_was_already_off_stays_off(tmp_path):
     path = _write(tmp_path, "m3.py", "y = 2\n")
     gc.disable()
     try:
-        assert cache_module.parsed_ast(path) is not None
+        assert cache_module.parsed_ast(path) is not None  # one-parse-ok: tests the parse cache on a tmp file
         assert not gc.isenabled()
     finally:
         gc.enable()
@@ -50,7 +50,7 @@ def test_the_tree_matches_a_plain_parse(tmp_path):
     """Pausing the collector changes nothing about the returned tree."""
     text = "def f(a, b=2):\n    return [a + b for _ in range(3)]\n"
     path = _write(tmp_path, "m4.py", text)
-    assert ast.dump(cache_module.parsed_ast(path)) == ast.dump(ast.parse(text, filename=str(path)))
+    assert ast.dump(cache_module.parsed_ast(path)) == ast.dump(ast.parse(text, filename=str(path)))  # one-parse-ok: tests the parse cache on a tmp file
 
 
 def test_the_shared_ast_parse_hook_pauses_the_collector_for_module_sized_sources(monkeypatch):

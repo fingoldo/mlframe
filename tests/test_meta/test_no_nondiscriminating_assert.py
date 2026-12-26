@@ -52,8 +52,11 @@ import pytest
 from py_ci_shared.nondiscriminating_shapes import SHAPE_HELP, shape_reasons
 
 from tests.test_meta import _memory_governor as governor
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_statements
-from tests.test_meta._one_pass import in_pass, one_pass
+from tests.test_meta._shared_ast_cache import walk_statements
+from tests.test_meta._one_pass import in_pass
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_nondiscriminating_assert_baseline.json"
@@ -117,7 +120,7 @@ def _own_statements(func: ast.AST) -> list[ast.AST]:
     return nodes
 
 
-def _has_any_check(func: ast.AST) -> bool:
+def _has_any_check(func: ast.AST, handles: frozenset = frozenset()) -> bool:
     """True when the function contains an assert statement or a call that performs a check."""
     if any(isinstance(node, ast.Assert) for node in _own_statements(func)):
         return True  # the common case, found without building the function's full node list
@@ -129,7 +132,7 @@ def _has_any_check(func: ast.AST) -> bool:
             name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
             # lstrip("_") so a PRIVATE assertion helper counts: a suite naming its shared checker _assert_traceback_preserved is doing the refactor this check should
             # encourage, and matching only the public spelling reported a whole file of delegating tests as no-assert.
-            if name in _ASSERTING_CALLS or name.lstrip("_").startswith("assert"):
+            if name in _ASSERTING_CALLS or name.lstrip("_").startswith("assert") or (isinstance(fn, ast.Name) and name in handles):
                 return True
     return False
 
@@ -220,10 +223,10 @@ _LATER_SHAPE_HELP = {
 }
 
 
-def _reasons(func: ast.AST, xfail_possible: bool = True) -> list:
+def _reasons(func: ast.AST, xfail_possible: bool = True, handles: frozenset = frozenset()) -> list:
     """Every nondiscriminating shape this function exhibits, as short slugs; ``xfail_possible`` is False for a module whose text never says ``xfail``."""
     out: list = []
-    if not _has_any_check(func):
+    if not _has_any_check(func, handles):
         out.append("no-assert")
     if _swallows_assertion_error(func):
         out.append("swallows-assertionerror")
@@ -246,18 +249,30 @@ def _files() -> list:
     return [py for py in _candidate_files() if "__pycache__" not in py.parts]
 
 
+def _gate_handles(tree: ast.Module) -> frozenset:
+    """Module-level names bound to ``gates.add(...)``: calling one runs the registered gate, which raises on a finding."""
+    return frozenset(
+        target.id
+        for stmt in tree.body
+        if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and ast.unparse(stmt.value.func) == "gates.add"
+        for target in stmt.targets
+        if isinstance(target, ast.Name)
+    )
+
+
 def _offences_in_file(py) -> set[str]:
     """What one file contributes to this check."""
     out: set = set()
-    tree = parsed_ast(py)
+    tree = tree_of(py)
     if tree is None:
         return out
     rel = py.relative_to(_TESTS_DIR).as_posix()
-    xfail_possible = "xfail" in (source_text(py) or "")  # a ``.xfail(...)`` call names xfail in the module text
+    xfail_possible = "xfail" in (text_of(py) or "")  # a ``.xfail(...)`` call names xfail in the module text
+    handles = _gate_handles(tree)
     for func in walk_statements(tree):
         if not isinstance(func, _FUNC_NODES) or not func.name.startswith("test_"):
             continue
-        reasons = _reasons(func, xfail_possible)
+        reasons = _reasons(func, xfail_possible, handles)
         if reasons:
             out.add(f"{rel}:{func.name}:{','.join(reasons)}")
         # The later shapes get one key each, so adding a shape never re-keys the entries recorded before it.
@@ -268,7 +283,7 @@ def _offences_in_file(py) -> set[str]:
     return out
 
 
-_SCAN = one_pass.scan(_files, _offences_in_file)
+_SCAN = pass_scan(_files, _offences_in_file)
 
 
 def _build_offending_set() -> set:
@@ -319,7 +334,7 @@ def test_declaratively_marked():
 
 def test_scanner_flags_each_nondiscriminating_shape_and_passes_a_discriminating_test():
     """Every shape the scanner names is reported for its canary function and the clean one gets no reason at all."""
-    funcs = {n.name: n for n in ast.walk(ast.parse(_CANARY_SOURCE)) if isinstance(n, ast.FunctionDef)}
+    funcs = {n.name: n for n in ast.walk(ast.parse(_CANARY_SOURCE)) if isinstance(n, ast.FunctionDef)}  # one-parse-ok: a synthetic snippet, not the corpus
     assert len(funcs) == 8
     assert _reasons(funcs["test_no_check"]) == ["no-assert"]
     assert _reasons(funcs["test_swallows"]) == ["swallows-assertionerror"]
@@ -360,3 +375,11 @@ def test_no_new_nondiscriminating_assert():
         + "".join(f"  {slug:<25} {why}\n" for slug, why in _LATER_SHAPE_HELP.items())
         + "\nIf a flag is a genuine false positive, refresh with --refresh-nondiscriminating-assert-baseline."
     )
+
+
+def test_a_call_of_a_gate_handle_counts_as_a_check():
+    """A test whose body calls a ``gates.add`` handle is checking; a call of any other module name is not."""
+    tree = ast.parse("_gate = gates.add(assert_x)\n_other = build()\n\ndef test_a():\n    _gate()\n\ndef test_b():\n    _other()\n")  # one-parse-ok: a synthetic snippet
+    handles = _gate_handles(tree)
+    checked = {node.name: "no-assert" not in _reasons(node, False, handles) for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert checked == {"test_a": True, "test_b": False}

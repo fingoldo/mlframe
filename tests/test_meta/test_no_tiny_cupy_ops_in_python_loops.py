@@ -44,8 +44,10 @@ import pytest
 from tests.test_meta._scan_guard import assert_scanned_enough
 from collections.abc import Callable
 
-from tests.test_meta._shared_ast_cache import parsed_ast, walk_statements
-from tests.test_meta._one_pass import one_pass
+from tests.test_meta._shared_ast_cache import walk_statements
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 BASELINE = Path(__file__).with_name("_tiny_cupy_loops_baseline.json")
@@ -185,30 +187,6 @@ def _call_refs(stmts: list) -> "list[tuple]":
     return refs
 
 
-class _PerFunction:
-    """``{function name: fact}`` over the unique function names of a module, each fact computed on first use (most callees of a module are never followed)."""
-
-    def __init__(self, nodes: dict, compute: Callable[[list], list]) -> None:
-        """Remember the functions that appear once and how to derive their fact."""
-        self._defs = {name: defs[0] for name, defs in nodes.items() if len(defs) == 1}
-        self._compute = compute
-        self._done: dict[str, list] = {}
-
-    def __contains__(self, name: object) -> bool:
-        """True when ``name`` is a function defined exactly once in the module."""
-        return name in self._defs
-
-    def __getitem__(self, name: str) -> list:
-        """The fact of ``name`` (computed once); ``KeyError`` for a name that is not a unique function."""
-        if name not in self._done:
-            self._done[name] = self._compute(self._defs[name].body)
-        return self._done[name]
-
-    def get(self, name: str, default: "list | None" = None) -> "list | None":
-        """``self[name]`` or ``default`` for a name that is not a unique function."""
-        return self[name] if name in self._defs else default
-
-
 def _summarise(tree: ast.AST, pkg: "tuple[str, ...] | None") -> dict:
     """Per-module facts used for call-following: each unique function's cupy calls and outgoing call references, its import table, and module aliases into mlframe."""
     roots, bare = _cupy_names(tree)
@@ -217,8 +195,9 @@ def _summarise(tree: ast.AST, pkg: "tuple[str, ...] | None") -> dict:
     for node in statements:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             nodes.setdefault(node.name, []).append(node)
-    funcs = _PerFunction(nodes, lambda body: _cupy_calls(body, roots, bare))
-    refs = _PerFunction(nodes, _call_refs)
+    unique = {name: defs[0] for name, defs in nodes.items() if len(defs) == 1}
+    funcs = {name: _cupy_calls(node.body, roots, bare) for name, node in unique.items()}  # plain data: no node outlives the file
+    refs = {name: _call_refs(node.body) for name, node in unique.items()}
     imports: dict[str, tuple] = {}
     modalias: dict[str, tuple] = {}
     for node in statements:
@@ -247,17 +226,15 @@ def _module_file(root: Path, parts: tuple) -> "Path | None":
 
 @functools.cache
 def _file_summary(root: str, parts: tuple) -> "dict | None":
-    """Cached summary of one mlframe module; each file is parsed once per scan."""
+    """Cached summary of one module read from disk, for a source checked outside the shared pass."""
     path = _module_file(Path(root), parts)
     if path is None:
         return None
-    tree = parsed_ast(path)  # the process-wide parse cache: the other meta-scans of the package parsed this module already
-    if tree is None:
-        return None
+    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))  # one-parse-ok: a helper module of a test's tmp package, not the pass
     return _summarise(tree, parts if path.name == "__init__.py" else parts[:-1])
 
 
-def _locate(ref: tuple, summ: dict, root: str, hops: int = 2) -> "tuple[dict, str] | None":
+def _locate(ref: tuple, summ: dict, lookup: Callable, hops: int = 2) -> "tuple[dict, str] | None":
     """The module summary and function name a call reference denotes, or ``None`` when it is not an mlframe function.
 
     ``self.f`` / ``cls.f`` resolve to a method of the same module; ``mod.f`` through a module alias into mlframe; a bare ``f`` through a local def or an import (following
@@ -269,21 +246,21 @@ def _locate(ref: tuple, summ: dict, root: str, hops: int = 2) -> "tuple[dict, st
             return summ, name
         if name in summ["imports"] and hops:
             target, orig = summ["imports"][name]
-            tsum = _file_summary(root, target)
+            tsum = lookup(target)
             if tsum is not None:
-                return _locate(("name", orig), tsum, root, hops - 1)
+                return _locate(("name", orig), tsum, lookup, hops - 1)
         return None
     _, base, attr = ref
     if base in ("self", "cls") and attr in summ["funcs"]:
         return summ, attr
     if base in summ["modalias"]:
-        tsum = _file_summary(root, summ["modalias"][base])
+        tsum = lookup(summ["modalias"][base])
         if tsum is not None and attr in tsum["funcs"]:
             return tsum, attr
     return None
 
 
-def _follow(refs: "list[tuple]", summ: dict, root: str, depth: int) -> "list[str]":
+def _follow(refs: "list[tuple]", summ: dict, lookup: Callable, depth: int) -> "list[str]":
     """Cupy calls made by the mlframe functions referenced in ``refs``, followed through ``depth`` levels of calls.
 
     Stops descending past a callee that ALREADY makes a ``_HEAVY`` call of its own: a function credited with one real GPU-heavy operation (a sort, a unique, ...) is
@@ -291,35 +268,20 @@ def _follow(refs: "list[tuple]", summ: dict, root: str, depth: int) -> "list[str
     callee's own reviewed concern, not a sign the CALLING loop repeats tiny work per iteration (the pattern this check targets)."""
     extra: list[str] = []
     for ref in refs:
-        found = _locate(ref, summ, root)
+        found = _locate(ref, summ, lookup)
         if found is None:
             continue
         callee_summ, name = found
         own_calls = callee_summ["funcs"][name]
         extra.extend(own_calls)
         if depth > 1 and not (_HEAVY & set(own_calls)):
-            extra.extend(_follow(callee_summ["refs"].get(name, []), callee_summ, root, depth - 1))
+            extra.extend(_follow(callee_summ["refs"].get(name, []), callee_summ, lookup, depth - 1))
     return extra
 
 
-def _callee_calls(stmts: list, summ: dict, root: str, depth: int = _CALL_DEPTH) -> "list[str]":
-    """Cupy calls made by the functions invoked inside ``stmts``, followed through up to ``depth`` levels."""
-    return _follow(_call_refs(stmts), summ, root, depth)
-
-
-def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Path = SRC_ROOT, tree: "ast.Module | None" = None) -> "list[tuple[str, int, str]]":
-    """``[(function name, line, severity)]`` of launch-bound cupy loops in ``source``.
-
-    ``rel`` is the module's path parts relative to ``root`` (needed to resolve relative imports); ``root`` is the mlframe package directory used for absolute imports;
-    ``tree`` is the already parsed ``source`` when the caller has one.
-    """
-    if not any(tok in source for tok in ("cupy", "cp.", "xp.")):
-        return []
-    tree = tree if tree is not None else ast.parse(source)
-    roots, bare = _cupy_names(tree)
-    summ = _summarise(tree, tuple(rel[:-1]) if rel else None)
-    root_str = str(root)
-    hits: list[tuple[str, int, str]] = []
+def _candidate_loops(tree: ast.Module, roots: set, bare: set) -> "list[tuple]":
+    """``(function, line, is chunk loop, own cupy calls, outgoing call references)`` of each loop that is not excused by its shape."""
+    loops: list[tuple] = []
 
     def visit(node: ast.AST, func: str, scope: ast.AST) -> None:
         """Walk ``node`` carrying the name of the enclosing function and its scope node (for the block-size lookup)."""
@@ -328,56 +290,90 @@ def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Pat
                 visit(child, child.name if func == "<module>" else f"{func}.{child.name}", child)
                 continue
             if isinstance(child, ast.For) and not _is_small_literal_loop(child) and not _is_budget_block_loop(child, scope):
-                calls = _cupy_calls(child.body, roots, bare) + _callee_calls(child.body, summ, root_str)
-                is_chunk = _is_chunk_loop(child)
-                # A chunk loop that launches an actual custom kernel (RawKernel/RawModule) is already doing the batched work this check wants - that launch itself is not a
-                # library call, so a few calls of ordinary bookkeeping around it (upload, allocate, read back) get more room than a loop with no such launch at all. A _HEAVY
-                # library call (sort, unique, ...) does NOT get this same allowance even in a chunk loop:
-                # unlike an actual kernel launch, it can legitimately still be the per-item anti-pattern this check
-                # polices (see test_chunk_named_bound_loop_is_low_severity/test_chunk_step_loop_is_low_severity, which
-                # pin that a chunk loop with a _HEAVY call stays flagged, just at low severity).
-                if is_chunk and (_KERNEL_TOUCH & set(calls)):
-                    flagged = len(calls) > 4
-                elif _HEAVY & set(calls):
-                    flagged = len(calls) >= 2
-                else:
-                    flagged = len(calls) >= 3
-                if flagged:
-                    hits.append((func, child.lineno, "low" if is_chunk else "high"))
+                loops.append((func, child.lineno, _is_chunk_loop(child), _cupy_calls(child.body, roots, bare), _call_refs(child.body)))
             visit(child, func, scope)
 
     visit(tree, "<module>", tree)
+    return loops
+
+
+def _judge(loops: "list[tuple]", summ: dict, lookup: Callable) -> "list[tuple[str, int, str]]":
+    """``[(function name, line, severity)]`` of the launch-bound loops among ``loops``, following their calls through ``lookup``."""
+    hits: list[tuple[str, int, str]] = []
+    for func, line, is_chunk, own, refs in loops:
+        calls = own + _follow(refs, summ, lookup, _CALL_DEPTH)
+        # A chunk loop that launches an actual custom kernel (RawKernel/RawModule) is already doing the batched work this check wants - that launch itself is not a
+        # library call, so a few calls of ordinary bookkeeping around it (upload, allocate, read back) get more room than a loop with no such launch at all. A _HEAVY
+        # library call (sort, unique, ...) does NOT get this same allowance even in a chunk loop:
+        # unlike an actual kernel launch, it can legitimately still be the per-item anti-pattern this check
+        # polices (see test_chunk_named_bound_loop_is_low_severity/test_chunk_step_loop_is_low_severity, which
+        # pin that a chunk loop with a _HEAVY call stays flagged, just at low severity).
+        if is_chunk and (_KERNEL_TOUCH & set(calls)):
+            flagged = len(calls) > 4
+        elif _HEAVY & set(calls):
+            flagged = len(calls) >= 2
+        else:
+            flagged = len(calls) >= 3
+        if flagged:
+            hits.append((func, line, "low" if is_chunk else "high"))
     return hits
+
+
+def _may_use_cupy(source: str) -> bool:
+    """False when the checker returns nothing for such a module."""
+    return any(tok in source for tok in ("cupy", "cp.", "xp."))
+
+
+def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Path = SRC_ROOT) -> "list[tuple[str, int, str]]":
+    """``[(function name, line, severity)]`` of launch-bound cupy loops in ``source``.
+
+    ``rel`` is the module's path parts relative to ``root`` (needed to resolve relative imports); ``root`` is the mlframe package directory used for absolute imports.
+    """
+    if not _may_use_cupy(source):
+        return []
+    tree = ast.parse(source)  # one-parse-ok: a synthetic snippet; the corpus goes through the shared pass
+    roots, bare = _cupy_names(tree)
+    summ = _summarise(tree, tuple(rel[:-1]) if rel else None)
+    return _judge(_candidate_loops(tree, roots, bare), summ, functools.partial(_file_summary, str(root)))
 
 
 def _files() -> list:
     """The files this check reads."""
     files = sorted(SRC_ROOT.rglob("*.py"))
     assert_scanned_enough(len(files), str(SRC_ROOT))
-    return [path for path in files if "_benchmarks" not in path.parts]
+    return files  # benchmarks included: a followed helper may live there
 
 
-def _hits_in_file(path: Path) -> "list[tuple[str, str, int]]":
-    """``(<module path>::<function>, severity, line)`` for every flagged loop of one module; empty when it does not parse."""
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if not any(tok in text for tok in ("cupy", "cp.", "xp.")):
-        return []  # the checker returns nothing for such a module; skip the parse
-    tree = parsed_ast(path)
-    if tree is None:
-        return []
-    rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
-    return [(f"{rel}::{func}", severity, line) for func, line, severity in tiny_cupy_loops(text, rel=path.relative_to(SRC_ROOT).parts, tree=tree)]
+def _facts_of_file(path: Path) -> "tuple[dict, list[tuple]]":
+    """The function facts of one module and, outside the benchmarks, its candidate loops."""
+    tree = tree_of(path)
+    parts = path.relative_to(SRC_ROOT).parts
+    summ = _summarise(tree, parts[:-1])
+    if "_benchmarks" in path.parts or not _may_use_cupy(text_of(path)):
+        return summ, []
+    roots, bare = _cupy_names(tree)
+    return summ, _candidate_loops(tree, roots, bare)
 
 
-_SCAN = one_pass.scan(_files, _hits_in_file)
+_SCAN = pass_scan(_files, _facts_of_file)
 
 
-def _scan_hits():
-    """Yield ``(<module path>::<function>, severity, line)`` for every flagged loop over the package source (scanned once per process)."""
+@functools.cache
+def _scan_hits() -> "tuple[tuple[str, str, int], ...]":
+    """``(<module path>::<function>, severity, line)`` for every flagged loop over the package source (scanned once per process)."""
     results = _SCAN.results()
-    _file_summary.cache_clear()  # the summaries hold the function nodes of the modules they describe
-    for _path, hits in sorted(results.items()):
-        yield from hits
+    modules: dict[tuple, dict] = {}
+    for path, (summ, _loops) in results.items():
+        parts = path.relative_to(SRC_ROOT).parts
+        if parts[-1] == "__init__.py":
+            modules.setdefault(parts[:-1], summ)
+        else:
+            modules[(*parts[:-1], parts[-1][: -len(".py")])] = summ  # a module file wins over a package of the same name
+    out: list[tuple[str, str, int]] = []
+    for path, (summ, loops) in sorted(results.items()):
+        rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
+        out.extend((f"{rel}::{func}", severity, line) for func, line, severity in _judge(loops, summ, modules.get))
+    return tuple(out)
 
 
 def _current_hits() -> "dict[str, str]":

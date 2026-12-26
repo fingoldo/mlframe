@@ -14,9 +14,11 @@ import ast
 from pathlib import Path
 
 import mlframe
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
@@ -64,7 +66,7 @@ def _files() -> list:
 def _loose_sweeps_in_file(py) -> list[str]:
     """What one file contributes to this check."""
     out: list[str] = []
-    tree = parsed_ast(py)
+    tree = tree_of(py)
     if tree is None:
         return out
     rel = py.relative_to(MLFRAME_DIR).as_posix()
@@ -85,7 +87,7 @@ def _loose_sweeps_in_file(py) -> list[str]:
     return out
 
 
-_SCAN = one_pass.scan(_files, _loose_sweeps_in_file)
+_SCAN = pass_scan(_files, _loose_sweeps_in_file)
 
 
 def _build_offending_list() -> list[str]:

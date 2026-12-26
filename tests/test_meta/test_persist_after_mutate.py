@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _CORE = Path(__file__).resolve().parents[2] / "src" / "mlframe" / "training" / "core"
 _PERSIST = {"finalize_suite", "_finalize_and_save_metadata", "_persist_ct_ensemble_entries", "persist_after_composite_post"}
@@ -63,11 +65,11 @@ def _core_files() -> list[Path]:
 
 def _summaries_in_file(path: Path) -> list[_Function] | None:
     """The function summaries of one module, or None when it does not parse."""
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     return None if tree is None else _summaries(tree)
 
 
-_SCAN = one_pass.scan(_core_files, _summaries_in_file)
+_SCAN = pass_scan(_core_files, _summaries_in_file)
 
 
 def _core_functions() -> dict[str, list[_Function]]:
@@ -134,7 +136,7 @@ def test_a_save_through_a_persisting_callee_counts_as_a_save():
 
     def _fn(src: str) -> _Function:
         """The summary of the one function *src* defines."""
-        return _summaries(ast.parse(src))[0]
+        return _summaries(ast.parse(src))[0]  # one-parse-ok: a synthetic snippet, not the corpus
 
     funcs = {
         "save_all": [_fn("def save_all(ctx):\n    finalize_suite(ctx)\n")],
@@ -153,5 +155,5 @@ def test_the_scan_sees_a_save_before_post_processing():
     src = "def tail(ctx):\n    finalize_suite(ctx)\n    run_composite_post_processing(ctx)\n"
     fixed = src + "    persist_after_composite_post(ctx)\n"
     mutators, persisters = {"run_composite_post_processing"}, set(_PERSIST)
-    assert _late_mutations(_summaries(ast.parse(src)), mutators, persisters) == ["tail:3:run_composite_post_processing"]
-    assert _late_mutations(_summaries(ast.parse(fixed)), mutators, persisters) == []
+    assert _late_mutations(_summaries(ast.parse(src)), mutators, persisters) == ["tail:3:run_composite_post_processing"]  # one-parse-ok: a synthetic snippet, not the corpus
+    assert _late_mutations(_summaries(ast.parse(fixed)), mutators, persisters) == []  # one-parse-ok: a synthetic snippet, not the corpus

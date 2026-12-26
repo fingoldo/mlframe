@@ -13,9 +13,11 @@ from tests.test_meta._scan_guard import assert_scanned_enough
 import ast
 import orjson
 from pathlib import Path
+import pytest
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 _BASELINE = Path(__file__).resolve().parent / "_heavy_training_baseline.json"
@@ -60,14 +62,14 @@ def _files() -> list:
 def _trainings_in_file(path) -> int:
     # A call to the trainer needs its name in the file's text: most test files never mention it, and are not parsed or walked.
     """What one file contributes to this check."""
-    text = source_text(path)
+    text = text_of(path)
     if text is None or not any(name in text for name in _SUITE_CALLS):
         return 0
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     return 0 if tree is None else len(direct_suite_trainings(tree))
 
 
-_SCAN = one_pass.scan(_files, _trainings_in_file)
+_SCAN = pass_scan(_files, _trainings_in_file)
 
 
 def _scan() -> dict[str, int]:
@@ -100,7 +102,7 @@ def test_the_scan_counts_direct_calls_and_not_the_fixture():
         "def test_c():\n"
         "    core.train_mlframe_models_suite(df=2)\n"
     )
-    assert direct_suite_trainings(ast.parse(src)) == ["test_a", "test_c"]
+    assert direct_suite_trainings(ast.parse(src)) == ["test_a", "test_c"]  # one-parse-ok: a synthetic snippet, not the corpus
 
 
 def test_the_scan_ignores_suite_calls_inside_pytest_raises():
@@ -113,4 +115,4 @@ def test_the_scan_ignores_suite_calls_inside_pytest_raises():
         "def test_real_training():\n"
         "    train_mlframe_models_suite(df=1)\n"
     )
-    assert direct_suite_trainings(ast.parse(src)) == ["test_real_training"]
+    assert direct_suite_trainings(ast.parse(src)) == ["test_real_training"]  # one-parse-ok: a synthetic snippet, not the corpus

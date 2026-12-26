@@ -48,7 +48,7 @@ def _probe_with_failing_estimator(idx: int) -> bool:
 
 def _handlers(path: pathlib.Path) -> list:
     """Every `except` clause in the module, as AST nodes."""
-    return [n for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ExceptHandler)]
+    return [n for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ExceptHandler)]  # one-parse-ok: one module named by the test
 
 
 def _emits(path: pathlib.Path, phrase: str) -> bool:
@@ -66,7 +66,7 @@ def _literals(path: pathlib.Path) -> set:
     Not a substring search over the raw text: that matches a phrase sitting in a COMMENT just as happily as one in an emitted message, so "this warning is produced"
     and "this warning is described in a note above the handler" become indistinguishable -- and several of these sites carry exactly such a note.
     """
-    return {n.value for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    return {n.value for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}  # one-parse-ok: one module named by the test
 
 
 def _logs_at(handler: ast.ExceptHandler, names: set) -> bool:

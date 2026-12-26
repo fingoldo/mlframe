@@ -155,12 +155,12 @@ def test_overflow_tests_exist_and_name_their_registry():
         rel, name = key.rsplit(":", 1)
         test_path = REPO_ROOT / test_rel
         assert test_path.exists(), f"overflow test {test_rel} for {key} is missing"
-        test_tree = parsed_ast(test_path)
+        test_tree = parsed_ast(test_path)  # one-parse-ok: one file named by OVERFLOW_TESTS
         referenced = {n.id for n in walk(test_tree) if isinstance(n, ast.Name)} | {n.attr for n in walk(test_tree) if isinstance(n, ast.Attribute)}
         referenced |= {n.value for n in walk(test_tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         # The registry itself, or one of its own constants (``<NAME>_MAX`` sizes the overflow the test drives).
         assert any(r == name or r.startswith(name + "_") for r in referenced), f"{test_rel} never refers to {name}"
-        tree = parsed_ast(MLFRAME_DIR / rel)
+        tree = parsed_ast(MLFRAME_DIR / rel)  # one-parse-ok: one file named by OVERFLOW_TESTS
         assert tree is not None and name in silent_miss_readers(tree), f"{key} is no longer an obligation registry; drop it from OVERFLOW_TESTS"
 
 
@@ -222,23 +222,23 @@ def trim():
 
 def test_detector_is_not_blind():
     """The shape of the real bug is flagged through a local alias; the fixed and the marked-cache shapes are not."""
-    buggy = _violations(ast.parse(_BUGGY_REGISTRY), _BUGGY_REGISTRY.splitlines(), "m.py")
+    buggy = _violations(ast.parse(_BUGGY_REGISTRY), _BUGGY_REGISTRY.splitlines(), "m.py")  # one-parse-ok: synthetic source
     assert any("cancels pending work" in v and "_PENDING" in v for v in buggy), buggy
 
     # Filling on eviction clears check 2, but the registry is still bounded, so check 3 wants an overflow test.
-    fixed = _violations(ast.parse(_FIXED_REGISTRY), _FIXED_REGISTRY.splitlines(), "m.py")
+    fixed = _violations(ast.parse(_FIXED_REGISTRY), _FIXED_REGISTRY.splitlines(), "m.py")  # one-parse-ok: synthetic source
     assert fixed == ["m.py: _PENDING is a bounded obligation registry with no overflow test in OVERFLOW_TESTS"], fixed
 
-    assert _violations(ast.parse(_CACHE_MARKED), _CACHE_MARKED.splitlines(), "m.py") == []
+    assert _violations(ast.parse(_CACHE_MARKED), _CACHE_MARKED.splitlines(), "m.py") == []  # one-parse-ok: synthetic source
 
     # Evicting another module's obligation registry, through an import, is the same bug.
-    tree = ast.parse(_FOREIGN_EVICTOR)
+    tree = ast.parse(_FOREIGN_EVICTOR)  # one-parse-ok: synthetic source
     imported = imported_module_dicts(tree, "pkg/user.py", {"mlframe.pkg._reg": {"_PENDING"}})
     assert imported == {"_PENDING": "mlframe.pkg._reg:_PENDING"}, imported
     found = _violations(tree, _FOREIGN_EVICTOR.splitlines(), "pkg/user.py", imported, {"mlframe.pkg._reg:_PENDING": ["settle"]})
     assert len(found) == 1 and "cancels pending work" in found[0], found
     unmarked = _CACHE_MARKED.replace("# evict-ok: memo; a miss recomputes the value", "# trimmed")
-    assert len(_violations(ast.parse(unmarked), unmarked.splitlines(), "m.py")) == 1
+    assert len(_violations(ast.parse(unmarked), unmarked.splitlines(), "m.py")) == 1  # one-parse-ok: synthetic source
 
 
 def test_a_dict_imported_through_a_reexport_resolves_to_its_origin():
@@ -284,7 +284,7 @@ def test_statement_walk_is_the_statement_subsequence_of_the_full_walk():
     """The statement-only walk lists the statements, handlers and match cases of ``ast.walk`` in the same order; ``function_defs`` the same functions."""
     from tests.test_meta._module_mutable_state import walk_statements
 
-    tree = ast.parse(_NESTED_SOURCE)
+    tree = ast.parse(_NESTED_SOURCE)  # one-parse-ok: synthetic source
     kinds = (ast.stmt, ast.excepthandler, ast.match_case)
     assert walk_statements(tree) == [n for n in ast.walk(tree) if isinstance(n, kinds) or n is tree]
     assert function_defs(tree) == [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]

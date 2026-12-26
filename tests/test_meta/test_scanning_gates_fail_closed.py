@@ -15,8 +15,11 @@ from __future__ import annotations
 import ast
 import re
 from pathlib import Path
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 META_DIR = Path(__file__).resolve().parent
 
@@ -32,17 +35,13 @@ UNGUARDED: set[str] = {
     "test_fe_family_noop_no_copy.py",
     "test_filters_numba_invariant.py",
     "test_ktc_sweep_tolerances.py",
-    "test_logger_lazy_formatting.py",
     "test_meta_meta.py",
     "test_mrmr_research_doc_consistency.py",
     "test_no_audit_metadata_in_comments.py",
     "test_no_bare_pickle_load.py",
     "test_no_fe_family_enabled_without_budget.py",
     "test_no_inbound_edge_to_benchmarking.py",
-    "test_no_lazy_from_import_under_joblib_delayed.py",
-    "test_no_module_level_logging_disable.py",
     "test_no_nondiscriminating_assert.py",
-    "test_no_numba_config_env_restore_footgun.py",
     "test_no_sklearn_metrics_in_production.py",
     "test_no_stale_not_wired_docstrings.py",
     "test_no_stale_source_line_citations.py",
@@ -91,13 +90,13 @@ def _calls_glob(tree: ast.AST) -> bool:
 def _file_calls_glob(path: Path) -> bool:
     """``_calls_glob`` for one module file; False when it does not parse."""
     try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = tree_of(path)
     except SyntaxError:
         return False
     return _calls_glob(tree)
 
 
-_SCAN = one_pass.scan(lambda: META_DIR.glob("test_*.py"), _file_calls_glob)
+_SCAN = pass_scan(lambda: META_DIR.glob("test_*.py"), _file_calls_glob)
 
 
 def _scanning_gates() -> set[str]:

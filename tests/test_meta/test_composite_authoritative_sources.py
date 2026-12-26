@@ -91,7 +91,7 @@ def test_the_scans_see_what_they_claim_to_see():
         "    target_by_type[tt] = dict(values)\n"
         "    return ok\n"
     )
-    tree = ast.parse(src)
+    tree = ast.parse(src)  # one-parse-ok: synthetic source
     assert heuristic_calls(tree) == [2]
     assert slot_writes(tree) == [3]
 

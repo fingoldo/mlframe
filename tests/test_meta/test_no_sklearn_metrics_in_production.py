@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -181,7 +183,7 @@ def _banned_hits(path: Path) -> list[tuple[int, str]]:
     forms), ``sklearn.metrics.log_loss`` attribute imports, and bare/attribute *calls* of the banned names (``brier_score_loss(...)``, ``_auc(...)`` bound to a
     banned import). Comments and docstrings never match -- this walks the AST, not the text.
     """
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     if tree is None:
         return []
 
@@ -215,7 +217,7 @@ def _banned_hits(path: Path) -> list[tuple[int, str]]:
     return hits
 
 
-_SCAN = one_pass.scan(_iter_prod_files, _banned_hits)
+_SCAN = pass_scan(_iter_prod_files, _banned_hits)
 
 
 def test_no_sklearn_metrics_in_production() -> None:
@@ -241,12 +243,13 @@ def test_allowlist_entries_are_still_live() -> None:
     """Guard against a stale allowlist: every allowlisted (file, name) must still occur in that file, else the entry is dead and should be removed (keeps the allowlist
     honest -- a resolved leftover must not linger and mask a future re-introduction elsewhere)."""
     dead: list[str] = []
+    found = {path.relative_to(_SRC).as_posix(): hits for path, hits in _SCAN.results().items()}
     for rel, name in _ALLOWLIST.keys():
         path = _SRC / rel
         if not path.exists():
             dead.append(f"{rel} (file missing)")
             continue
-        names = {n for _ln, n in _banned_hits(path)}
+        names = {n for _ln, n in found.get(rel, [])}
         if name not in names:
             dead.append(f"{rel}:{name}")
     assert not dead, "Stale _ALLOWLIST entries (site no longer uses the sklearn metric -- remove them):\n  " + "\n  ".join(sorted(dead))

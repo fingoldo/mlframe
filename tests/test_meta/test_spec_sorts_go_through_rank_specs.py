@@ -7,13 +7,16 @@ RMSE. A bare ``sorted(..., key=...)``, ``.sort(key=...)`` or ``np.lexsort`` bypa
 
 from __future__ import annotations
 
-from tests.test_meta._one_pass import one_pass
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
 from pathlib import Path
 
 import mlframe
+import pytest
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _TRAINING = Path(mlframe.__file__).resolve().parent / "training"
 
@@ -33,7 +36,7 @@ ALLOWED = {
 }
 
 
-def keyed_sorts(source: str) -> set[str]:
+def keyed_sorts(source: str, tree: "ast.Module | None" = None) -> set[str]:
     """Enclosing function names of the keyed sorts in ``source``."""
     found: set[str] = set()
     stack: list[str] = []
@@ -56,7 +59,7 @@ def keyed_sorts(source: str) -> set[str]:
                 found.add(stack[-1] if stack else "<module>")
             self.generic_visit(node)
 
-    Visitor().visit(ast.parse(source))
+    Visitor().visit(tree if tree is not None else ast.parse(source))  # one-parse-ok: a synthetic snippet; the corpus passes its tree
     return found
 
 
@@ -68,7 +71,7 @@ def _scanned_files() -> list[Path]:
     return files
 
 
-_SCAN = one_pass.scan(_scanned_files, lambda path: keyed_sorts(path.read_text(encoding="utf-8")))
+_SCAN = pass_scan(_scanned_files, lambda path: keyed_sorts(text_of(path), tree=tree_of(path)))
 
 
 def test_every_keyed_sort_is_rank_specs_or_listed():

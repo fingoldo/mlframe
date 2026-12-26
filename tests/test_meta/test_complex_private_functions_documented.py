@@ -46,7 +46,7 @@ def _ruff_c901_findings() -> list[dict]:
 
 def _undocumented_lines(file_path: Path) -> set[int]:
     """Lines of the function/method definitions in ``file_path`` that have no docstring; a line with no definition is never reported."""
-    return _undocumented_in(ast.parse(file_path.read_text(encoding="utf-8")))
+    return _undocumented_in(ast.parse(file_path.read_text(encoding="utf-8")))  # one-parse-ok: the form used on a tmp file
 
 
 def _undocumented_in(tree: ast.Module) -> set[int]:

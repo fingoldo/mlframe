@@ -55,7 +55,7 @@ def _docstring(key: str) -> str:
     import ast
 
     path, _, name = key.partition("::")
-    tree = ast.parse((_ROOT / path).read_text(encoding="utf-8"))
+    tree = ast.parse((_ROOT / path).read_text(encoding="utf-8"))  # one-parse-ok: one file named by an accepted entry
     fn = next((n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name), None)
     return (ast.get_docstring(fn) or "") if fn else ""
 

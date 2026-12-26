@@ -54,7 +54,7 @@ def _functions_with_label_setters():
     """``(module, qualified function name, node)`` for every function that sets tick labels itself."""
     found = []
     for path in sorted(RENDERERS.glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = ast.parse(path.read_text(encoding="utf-8"))  # one-parse-ok: the renderers only, needed at collection time by parametrize
         classes = {node: node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
         parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
         for node in ast.walk(tree):

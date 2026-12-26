@@ -22,8 +22,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_meta._one_pass import one_pass
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 BASELINE = Path(__file__).with_name("_perm_loop_invariants_baseline.json")
@@ -119,7 +121,7 @@ def _invariant_statements(loop: ast.For) -> "list[int]":
     return hits
 
 
-def perm_loop_invariants(source: str) -> "list[tuple[str, int]]":
+def perm_loop_invariants(source: str, tree: "ast.Module | None" = None) -> "list[tuple[str, int]]":
     """``[(function name, line)]`` of shuffle-independent heavy statements inside permutation loops."""
     if "range(" not in source:
         return []
@@ -135,7 +137,7 @@ def perm_loop_invariants(source: str) -> "list[tuple[str, int]]":
                 hits.extend((func, line) for line in _invariant_statements(child))
             visit(child, func)
 
-    visit(ast.parse(source), "<module>")
+    visit(tree if tree is not None else ast.parse(source), "<module>")  # one-parse-ok: a synthetic snippet; the corpus passes its tree
     return hits
 
 
@@ -149,14 +151,14 @@ def _source_files() -> "list[Path]":
 def _keys_in_file(path: Path) -> "list[str]":
     """``["<module path>::<function>"]`` for one module; empty when it does not parse."""
     try:
-        hits = perm_loop_invariants(path.read_text(encoding="utf-8", errors="replace"))
+        hits = perm_loop_invariants(text_of(path), tree=tree_of(path))
     except SyntaxError:
         return []
     rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
     return [f"{rel}::{func}" for func, _ in hits]
 
 
-_SCAN = one_pass.scan(_source_files, _keys_in_file)
+_SCAN = pass_scan(_source_files, _keys_in_file)
 
 
 def _current() -> "set[str]":

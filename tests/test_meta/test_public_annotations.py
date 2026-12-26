@@ -20,9 +20,10 @@ from pathlib import Path
 import pytest
 
 import mlframe
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_annotation_baseline.json"
@@ -64,7 +65,7 @@ def _is_class_node(node) -> bool:
 
 def _public_top_level_nodes(path: Path):
     """Yield every public (non-underscore) top-level function/class def in ``path``."""
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     if tree is None:
         return
     for node in tree.body:
@@ -88,7 +89,7 @@ def _missing_in_file(py: Path) -> list[str]:
     return [f"{rel}::{node.name}" for node in _public_top_level_nodes(py) if not _is_class_node(node) and not _is_fully_annotated(node)]
 
 
-_SCAN = one_pass.scan(_source_files, _missing_in_file)
+_SCAN = pass_scan(_source_files, _missing_in_file)
 
 
 def _build_missing_set() -> set[str]:

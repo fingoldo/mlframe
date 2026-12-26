@@ -21,9 +21,10 @@ from pathlib import Path
 import pytest
 
 import mlframe
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 # Anchored on THIS checkout, not on ``mlframe.__file__``. Several editable installs share one site-packages here, so
 # ``import mlframe`` can resolve to a sibling worktree and a gate keyed off it then silently audits the wrong source.
@@ -121,14 +122,14 @@ def _files() -> list:
 
 def _edges_in_file(py) -> list[str]:
     """What one file contributes to this check."""
-    tree = parsed_ast(py)
+    tree = tree_of(py)
     if tree is None:
         return []
     mod_name = _module_name_from_path(py)
     return [f"{mod_name} -> {target}" for target in sorted(_top_level_internal_imports(tree, mod_name)) if _targets_benchmarking(target)]
 
 
-_SCAN = one_pass.scan(_files, _edges_in_file)
+_SCAN = pass_scan(_files, _edges_in_file)
 
 
 def _scan_for_inbound_edges() -> list[str]:

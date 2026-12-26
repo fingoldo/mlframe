@@ -10,10 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from py_ci_shared._core import DEFAULT_EXCLUDE, scan_python
-from py_ci_shared.import_cycles import build_import_graph
+from py_ci_shared._core.perfile import checked_per_file, run_check
+from py_ci_shared.import_cycles import import_graph_check
 
 import mlframe
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
@@ -41,10 +44,24 @@ _CHILD_PARENT_EDGES = [
 ]
 
 
+def _graph_check():
+    """The graph as a per-file check: the shared pass hands it each module once."""
+    return import_graph_check(MLFRAME_DIR, "mlframe", lambda graph: graph)
+
+
+@checked_per_file(_graph_check)
+def _build_graph():
+    """Build the graph by itself."""
+    return run_check(_graph_check())
+
+
+_GRAPH = gates.add(_build_graph)
+
+
 @pytest.fixture(scope="module")
 def _import_graph():
     """Load-time import graph of the package from py_ci_shared (defs, ``TYPE_CHECKING`` and ``__main__`` bodies excluded)."""
-    return build_import_graph(scan_python(MLFRAME_DIR, exclude=DEFAULT_EXCLUDE), MLFRAME_DIR, "mlframe")
+    return _GRAPH()
 
 
 @pytest.mark.parametrize("child_rel, parent_dotted", _CHILD_PARENT_EDGES, ids=[c for c, _ in _CHILD_PARENT_EDGES])

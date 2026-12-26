@@ -27,7 +27,7 @@ def _imported_names(module: ModuleType) -> tuple[set[str], set[str]]:
 
     ``deferred`` holds imports nested inside a function body; ``module_level`` holds the rest.
     """
-    tree = ast.parse(Path(module.__file__).read_bytes())
+    tree = ast.parse(Path(module.__file__).read_bytes())  # one-parse-ok: the file of one imported module
     module_level: set[str] = set()
     deferred: set[str] = set()
 

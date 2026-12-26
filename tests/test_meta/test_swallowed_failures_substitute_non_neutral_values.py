@@ -27,7 +27,7 @@ SRC = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
 def _tree(rel: str) -> ast.Module:
     """Parsed AST of a module by repo-relative path under src/mlframe."""
-    return ast.parse((SRC / rel).read_text(encoding="utf-8"))
+    return ast.parse((SRC / rel).read_text(encoding="utf-8"))  # one-parse-ok: one module named by the test
 
 
 def _emitted(rel: str) -> str:

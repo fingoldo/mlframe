@@ -19,9 +19,10 @@ from pathlib import Path
 
 import orjson
 import pytest
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCAN_DIRS = (_REPO_ROOT / "src" / "mlframe", _REPO_ROOT / "tests")
@@ -68,18 +69,18 @@ def _files() -> list:
 
 def _sites_in_file(py) -> set[str]:
     """What one file contributes to this check."""
-    text = source_text(py)  # the process-wide read cache; None when the file does not decode
+    text = text_of(py)  # the process-wide read cache; None when the file does not decode
     if text is not None and "Tick" not in text:
         return set()  # the class being checked for is spelled Tick, bare or as an attribute
     try:
-        tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+        tree = tree_of(py)
     except (SyntaxError, OSError):
         return set()
     rel = py.relative_to(_REPO_ROOT).as_posix()
     return {f"{rel}:{lineno}:{what}" for lineno, what in _isinstance_tick_calls(tree)}
 
 
-_SCAN = one_pass.scan(_files, _sites_in_file)
+_SCAN = pass_scan(_files, _sites_in_file)
 
 
 def _build_offending_set() -> set[str]:
@@ -147,5 +148,5 @@ def e(off):
 
 def test_detector_sees_tick_isinstance_and_ignores_nanos_and_other_offsets():
     """The scan flags the three Tick-isinstance shapes and neither the .nanos check nor an unrelated isinstance."""
-    found = _isinstance_tick_calls(ast.parse(_DETECTOR_SAMPLE))
+    found = _isinstance_tick_calls(ast.parse(_DETECTOR_SAMPLE))  # one-parse-ok: a synthetic snippet, not the corpus
     assert sorted(ln for ln, _ in found) == [6, 10, 14], found

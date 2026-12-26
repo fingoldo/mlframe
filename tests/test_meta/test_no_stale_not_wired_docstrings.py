@@ -15,7 +15,6 @@ default literal is ``True``. Snapshot-style (baseline-diff), matching the establ
 from __future__ import annotations
 
 import ast
-import functools
 import re
 import sys
 from pathlib import Path
@@ -24,9 +23,10 @@ import orjson
 import pytest
 
 import mlframe
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
@@ -47,12 +47,9 @@ def _refresh_requested() -> bool:
     return "--refresh-stale-not-wired-docstring-baseline" in sys.argv
 
 
-def _true_default_enable_params() -> set[str]:
+def _true_default_enable_params(tree: ast.Module) -> set[str]:
     """Every ``fe_*_enable``-style ``MRMR.__init__`` constructor parameter whose AST default is the
     literal ``True`` -- i.e. every mechanism that IS default-on in production."""
-    tree = parsed_ast(_MRMR_CLASS_PATH)
-    if tree is None:
-        return set()
     out: set[str] = set()
     for node in ast.walk(tree):
         if not (isinstance(node, ast.FunctionDef) and node.name == "__init__"):
@@ -84,54 +81,51 @@ def _candidate_files() -> list[Path]:
     return sorted(_FILTERS_DIR.rglob("*.py"))
 
 
-_cached_true_default_params = functools.cache(_true_default_enable_params)
-
-
 def _files() -> list:
     """The files this check reads."""
-    return [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+    files = [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+    return files if _MRMR_CLASS_PATH in files else [*files, _MRMR_CLASS_PATH]  # the defaults are read from it
 
 
-def _stale_in_file(py) -> set[str]:
-    """What one file contributes to this check."""
-    true_default_params = _cached_true_default_params()
-    tree = parsed_ast(py) if true_default_params else None
-    if tree is None:
-        return set()
-    return _offending_in_tree(tree, py.relative_to(MLFRAME_DIR).as_posix(), py.stem, true_default_params)
+def _stale_in_file(py) -> "tuple[set[str] | None, list[tuple[str, set[str]]]]":
+    """The default-on parameters (the MRMR class module only) and the "not wired" claims of one file."""
+    tree = tree_of(py)
+    params = _true_default_enable_params(tree) if py == _MRMR_CLASS_PATH else None
+    if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
+        return params, []
+    return params, _claims_in_tree(tree, py.relative_to(MLFRAME_DIR).as_posix(), py.stem)
 
 
-_SCAN = one_pass.scan(_files, _stale_in_file)
+_SCAN = pass_scan(_files, _stale_in_file)
 
 
 def _build_offending_set() -> set[str]:
     """``{relpath:lineno}`` for every module/function docstring under ``filters/`` matching the stale
     "not wired" phrasing whose file/function name token-overlaps a true-default-on ``fe_*_enable`` param."""
-    out: set[str] = set()
-    for found in _SCAN.results().values():
-        out |= found
+    results = _SCAN.results()
+    params = results[_MRMR_CLASS_PATH][0] or set()
+    return {key for _params, claims in results.values() for key, tokens in claims if any(_param_matches(p, tokens) for p in params)}
+
+
+def _claims_in_tree(tree: ast.Module, rel: str, stem: str) -> "list[tuple[str, set[str]]]":
+    """``(rel:lineno, name and docstring tokens)`` of each "not wired" docstring in one parsed module."""
+    out: list[tuple[str, set[str]]] = []
+    stem_tokens = _docstring_family_tokens(stem)
+    module_doc = ast.get_docstring(tree, clean=False) or ""
+    if _NOT_WIRED_RE.search(module_doc):
+        out.append((f"{rel}:1", stem_tokens | _docstring_family_tokens(module_doc)))
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        fn_doc = ast.get_docstring(node, clean=False) or ""
+        if _NOT_WIRED_RE.search(fn_doc):
+            out.append((f"{rel}:{node.lineno}", stem_tokens | _docstring_family_tokens(node.name) | _docstring_family_tokens(fn_doc)))
     return out
 
 
 def _offending_in_tree(tree: ast.Module, rel: str, stem: str, true_default_params: set[str]) -> set[str]:
     """``{rel:lineno}`` for each stale "not wired" docstring in one parsed module."""
-    out: set[str] = set()
-    stem_tokens = _docstring_family_tokens(stem)
-    module_doc = ast.get_docstring(tree, clean=False) or ""
-    if _NOT_WIRED_RE.search(module_doc):
-        doc_tokens = _docstring_family_tokens(module_doc)
-        if any(_param_matches(p, stem_tokens | doc_tokens) for p in true_default_params):
-            out.add(f"{rel}:1")
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        fn_doc = ast.get_docstring(node, clean=False) or ""
-        if not _NOT_WIRED_RE.search(fn_doc):
-            continue
-        fn_tokens = _docstring_family_tokens(node.name) | _docstring_family_tokens(fn_doc)
-        if any(_param_matches(p, stem_tokens | fn_tokens) for p in true_default_params):
-            out.add(f"{rel}:{node.lineno}")
-    return out
+    return {key for key, tokens in _claims_in_tree(tree, rel, stem) if any(_param_matches(p, tokens) for p in true_default_params)}
 
 
 def _param_matches(param_name: str, tokens: set[str]) -> bool:
@@ -145,9 +139,9 @@ def _param_matches(param_name: str, tokens: set[str]) -> bool:
 def test_stale_docstring_detector_catches_a_not_wired_claim_and_passes_accurate_docs():
     """A docstring calling a default-on family "not wired" is reported; an accurate one and an unrelated family are not."""
     params = {"fe_hybrid_orth_enable"}
-    stale = ast.parse('def run():\n    """Hybrid orth step, not currently wired into MRMR.fit."""\n')
-    accurate = ast.parse('def run():\n    """Hybrid orth step, on by default."""\n')
-    unrelated = ast.parse('def run():\n    """Splines are not enabled by default."""\n')
+    stale = ast.parse('def run():\n    """Hybrid orth step, not currently wired into MRMR.fit."""\n')  # one-parse-ok: a synthetic snippet
+    accurate = ast.parse('def run():\n    """Hybrid orth step, on by default."""\n')  # one-parse-ok: a synthetic snippet
+    unrelated = ast.parse('def run():\n    """Splines are not enabled by default."""\n')  # one-parse-ok: a synthetic snippet
     assert _offending_in_tree(stale, "m.py", "m", params) == {"m.py:1"}
     assert _offending_in_tree(accurate, "m.py", "m", params) == set()
     assert _offending_in_tree(unrelated, "m.py", "m", params) == set()

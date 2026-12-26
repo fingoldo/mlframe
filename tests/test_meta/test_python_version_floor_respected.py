@@ -21,8 +21,10 @@ import pathlib
 
 import pytest
 
-from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
-from tests.test_meta._one_pass import one_pass
+from tests.test_meta._shared_ast_cache import walk_cached
+from tests.test_meta._gates_pass import pass_scan, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCANNED_ROOTS = ("src/mlframe", "tests")
@@ -123,7 +125,7 @@ def _check_file(path: pathlib.Path) -> dict | None:
     """What the tests below need from one file, or None when there is nothing to read."""
     try:
         # The governed process-wide cache first; a file it cannot parse is parsed again here, so a syntax error still names its line.
-        tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8"))
+        tree = tree_of(path)
     except SyntaxError as exc:
         return {"broken": f"{exc.lineno}: {exc.msg}"}
     except UnicodeDecodeError:
@@ -141,7 +143,7 @@ def _check_file(path: pathlib.Path) -> dict | None:
     }
 
 
-_SCAN = one_pass.scan(_python_files, _check_file)
+_SCAN = pass_scan(_python_files, _check_file)
 
 
 def _found(key: str):

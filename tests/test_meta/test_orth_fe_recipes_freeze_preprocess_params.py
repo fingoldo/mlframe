@@ -19,9 +19,10 @@ import orjson
 import pytest
 
 import mlframe
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
@@ -72,17 +73,17 @@ def _candidate_files() -> list[Path]:
 
 def _offending_rel(py: Path) -> str | None:
     """The relpath of ``py`` if it defines a ``*_with_recipes`` function but never references ``preprocess_params``, else None."""
-    tree = parsed_ast(py)
+    tree = tree_of(py)
     if tree is None or not _defines_with_recipes_function(tree):
         return None
-    text = source_text(py)
+    text = text_of(py)
     if text is not None and "preprocess_params" in text:
         return None
     rel = py.relative_to(MLFRAME_DIR).as_posix()
     return None if rel in _FREEZE_CONTRACT_MET_ELSEWHERE else rel
 
 
-_SCAN = one_pass.scan(_candidate_files, _offending_rel)
+_SCAN = pass_scan(_candidate_files, _offending_rel)
 
 
 def _build_offending_set() -> set[str]:

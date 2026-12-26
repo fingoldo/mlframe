@@ -7,9 +7,14 @@ The public library is allowed to draw plots and to answer the families we do not
 
 from __future__ import annotations
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
 import ast
 from pathlib import Path
+
+import pytest
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -28,9 +33,9 @@ _PUBLIC_NAMES = {"shap", "_shap"}
 _OURS = "mlframe.inference.tree_shap"
 
 
-def _direct_calls(path: Path):
+def _direct_calls(path: Path) -> list:
     """``(line, text)`` of every call that creates an explainer of the public library in ``path``: ``shap.X(...)`` / ``_shap.X(...)``, or a bare ``TreeExplainer(...)`` when the file does not import ours."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = tree_of(path)
     imports_ours = any(isinstance(n, ast.ImportFrom) and n.module == _OURS for n in ast.walk(tree)) or any(
         isinstance(n, ast.Import) and any(a.name == _OURS for a in n.names) for n in ast.walk(tree)
     )
@@ -46,26 +51,39 @@ def _direct_calls(path: Path):
     return found
 
 
+def _files() -> list[Path]:
+    """Every module of ``src/mlframe``, with the vacuity floor."""
+    files = sorted(SRC.rglob("*.py"))
+    assert_scanned_enough(len(files), "src/mlframe")
+    return files
+
+
+_SCAN = pass_scan(_files, _direct_calls)
+
+
+def _calls_by_rel() -> dict:
+    """``{path relative to src/mlframe: its direct calls}``."""
+    return {path.relative_to(SRC).as_posix(): calls for path, calls in _SCAN.results().items()}
+
+
 def test_no_direct_public_shap_computation_outside_the_listed_places():
     """Scan src/mlframe (benchmarks excluded: they exist to compare against the public library) for explainers of the public library."""
     offenders = []
-    files = sorted(SRC.rglob("*.py"))
-    assert_scanned_enough(len(files), "src/mlframe")
-    for path in files:
-        rel = path.relative_to(SRC).as_posix()
+    for rel, calls in _calls_by_rel().items():
         if "/_benchmarks/" in "/" + rel or rel in ALLOWED:
             continue
-        offenders += [f"{rel}:{line}: {text}" for line, text in _direct_calls(path)]
+        offenders += [f"{rel}:{line}: {text}" for line, text in calls]
     assert not offenders, "direct public-shap computation; route it through mlframe.inference.tree_shap.TreeExplainer:\n  " + "\n  ".join(offenders)
 
 
 def test_every_allowed_file_still_exists_and_still_calls_the_public_library():
     """An entry that no longer holds a direct call is stale: remove it so the list only ever shrinks."""
     stale = []
+    found = _calls_by_rel()
     for rel in ALLOWED:
         path = SRC / rel
         if not path.exists():
             stale.append(f"{rel}: file is gone")
-        elif not _direct_calls(path):
+        elif not found.get(rel):
             stale.append(f"{rel}: no direct call left")
     assert not stale, "stale entries in ALLOWED:\n  " + "\n  ".join(stale)

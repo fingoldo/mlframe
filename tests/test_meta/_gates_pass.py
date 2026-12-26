@@ -6,6 +6,8 @@ registered gate that a selected test uses, in step, so that each file is parsed 
 
 from __future__ import annotations
 
+import ast
+
 from pathlib import Path
 from collections.abc import Callable, Iterable
 from typing import Any, Optional, TypeVar
@@ -18,7 +20,7 @@ from tests.test_meta._one_pass import keeping_no_trees
 
 _T = TypeVar("_T")
 
-__all__ = ["add_scan", "file_check", "gates", "universal_newlines"]
+__all__ = ["add_scan", "file_check", "gates", "pass_scan", "text_of", "tree_of", "universal_newlines"]
 
 
 def universal_newlines(source: str) -> str:
@@ -78,3 +80,50 @@ def add_scan(
         return run_check(factory())
 
     return gates.add(scan)
+
+
+# the file the pass is visiting for a `pass_scan` check, which is what `tree_of` and `text_of` answer from
+_visited: "list[ParsedFile]" = []
+
+
+def _current(path: Path) -> ParsedFile:
+    """The file being visited, which must be `path`: a check never reads a second file by itself."""
+    if not _visited or _visited[-1].path != path:
+        raise LookupError(f"{path} is not the file the shared pass is visiting; collect what is needed from it in its own visit")
+    return _visited[-1]
+
+
+def tree_of(path: Path) -> ast.Module:
+    """The pass's own parse of the file being visited."""
+    return _current(path).tree
+
+
+def text_of(path: Path) -> str:
+    """The text of the file being visited, with universal newlines."""
+    return universal_newlines(_current(path).source)
+
+
+class _PassScan:
+    """One check's results, computed by the shared pass."""
+
+    def __init__(self, handle: Callable[[], Any]) -> None:
+        self._handle = handle
+
+    def results(self) -> dict:
+        """``{file: check(file)}`` for every file that parsed, in listing order."""
+        found: dict = self._handle()
+        return found
+
+
+def pass_scan(files: Callable[[], Iterable[Path]], check: Callable[[Path], Any], *, skip_unparsed: bool = True) -> _PassScan:
+    """Register ``check(path)`` with the shared pass; the check reads its file through `tree_of` and `text_of`."""
+
+    def visit(parsed: ParsedFile) -> Any:
+        """Run `check` with `parsed` as the file being visited."""
+        _visited.append(parsed)
+        try:
+            return check(parsed.path)
+        finally:
+            _visited.pop()
+
+    return _PassScan(add_scan(files, visit, skip_unparsed=skip_unparsed))

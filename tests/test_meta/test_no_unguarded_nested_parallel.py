@@ -142,7 +142,7 @@ def test_a_plain_function_does_not_take_the_name_of_a_kernel(package):
     assert package.kernels, "no parallel kernel found; the scan itself is broken"
     clashes = set()
     for path in sorted({p for paths in package.where.values() for p in paths}):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):  # one-parse-ok: re-reads only the files that define a parallel kernel
             if isinstance(node, ast.FunctionDef) and node.name in package.kernels and not is_parallel_kernel(node):
                 clashes.add(f"{path.relative_to(SRC).as_posix()}::{node.name}")
     new = sorted(clashes - _KNOWN_NAME_CLASHES)

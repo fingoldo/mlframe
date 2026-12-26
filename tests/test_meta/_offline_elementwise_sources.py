@@ -162,7 +162,10 @@ def _sites_scan(kind: str) -> tuple:
         if any(part in _EXCLUDED_PARTS for part in path.parts):
             continue
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            if kind not in text:
+                continue  # a call of the class names it
+            tree = ast.parse(text)  # one-parse-ok: only the files that name the kernel class, at collection time of the NVRTC tests
         except (SyntaxError, UnicodeDecodeError):
             continue
         _collect(tree, None, kind, path.relative_to(ROOT).as_posix(), _string_constants(tree), {}, out)

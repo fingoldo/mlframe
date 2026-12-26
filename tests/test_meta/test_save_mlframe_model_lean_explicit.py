@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import pytest
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 SRC_ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -43,10 +45,10 @@ def _iter_python_files(root: pathlib.Path):
 def _calls_without_lean(path: pathlib.Path) -> list[tuple[int, str]]:
     """``(lineno, line)`` of each ``save_mlframe_model(...)`` call in ``path`` with neither ``lean=`` nor the ``# forensic_save`` annotation."""
     violations: list[tuple[int, str]] = []
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     if tree is None:
         return violations
-    src = source_text(path)
+    src = text_of(path)
     lines = src.splitlines() if src is not None else []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -76,7 +78,7 @@ def _calls_without_lean(path: pathlib.Path) -> list[tuple[int, str]]:
     return violations
 
 
-_SCAN = one_pass.scan(lambda: _iter_python_files(SRC_ROOT), _calls_without_lean)
+_SCAN = pass_scan(lambda: _iter_python_files(SRC_ROOT), _calls_without_lean)
 
 
 def _find_save_calls_without_explicit_lean() -> list[tuple[str, int, str]]:

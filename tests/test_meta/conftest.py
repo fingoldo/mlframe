@@ -96,7 +96,6 @@ meta_memory_budget = memory_budget_fixture(limit_mb=256, shared_pass_limit_mb=10
 
 _REFRESH_FLAGS = [
     "--refresh-api-snapshot",
-    "--refresh-asarray-length-baseline",
     "--refresh-annotation-baseline",
     "--refresh-nondiscriminating-assert-baseline",
     "--refresh-audit-metadata-baseline",
@@ -109,7 +108,6 @@ _REFRESH_FLAGS = [
     "--refresh-env-write-restore-baseline",
     "--refresh-fe-budget-conflict-baseline",
     "--refresh-fe-noop-copy-baseline",
-    "--refresh-logger-baseline",
     # py_ci_shared.loc_budget's own flag for _loc_over_1k_baseline.json; unregistered, the documented refresh command
     # was rejected by pytest before the test could read it.
     "--refresh-loc-budget-baseline",

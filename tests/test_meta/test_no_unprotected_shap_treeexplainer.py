@@ -21,9 +21,10 @@ from pathlib import Path
 
 import orjson
 import pytest
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_unprotected_treeexplainer_baseline.json"
@@ -80,18 +81,18 @@ def _files() -> list:
 
 def _sites_in_file(py) -> set[str]:
     """What one file contributes to this check."""
-    text = source_text(py)  # the process-wide read cache; None when the file does not decode
+    text = text_of(py)  # the process-wide read cache; None when the file does not decode
     if text is not None and "TreeExplainer" not in text:
         return set()  # the call being hunted spells its attribute name
     try:
-        tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+        tree = tree_of(py)
     except (SyntaxError, OSError):
         return set()
     rel = py.relative_to(_TESTS_DIR).as_posix()
     return {f"{rel}:{lineno}" for lineno in _unprotected_treeexplainer_lines(tree)}
 
 
-_SCAN = one_pass.scan(_files, _sites_in_file)
+_SCAN = pass_scan(_files, _sites_in_file)
 
 
 def _build_offending_set() -> set[str]:
@@ -158,5 +159,5 @@ def protected_bare_name():
 
 def test_detector_flags_both_unprotected_styles_and_ignores_protected_ones():
     """The scan flags both the attribute-call and __import__ styles when unprotected, and ignores both protected variants (aliased-module and bare-name guard call)."""
-    found = _unprotected_treeexplainer_lines(ast.parse(_DETECTOR_SAMPLE))
+    found = _unprotected_treeexplainer_lines(ast.parse(_DETECTOR_SAMPLE))  # one-parse-ok: a synthetic snippet, not the corpus
     assert found == [6, 9], found

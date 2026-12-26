@@ -154,5 +154,5 @@ def good(n, m, x_matrix, rng):
     for j in range(m):
         s = mat[:, j].sum() + xf[0, j]
 '''
-    rules = sorted({(f, r) for f, r, _ in findings(ast.parse(src))})
+    rules = sorted({(f, r) for f, r, _ in findings(ast.parse(src))})  # one-parse-ok: synthetic source
     assert rules == [("bad", "c_order_column_read"), ("bad", "matrix_upcast_in_loop"), ("bad", "njit_per_resample_loop")], rules

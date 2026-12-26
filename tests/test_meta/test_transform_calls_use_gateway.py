@@ -12,9 +12,11 @@ from collections import Counter
 from pathlib import Path
 
 import mlframe
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = (_PKG / "training" / "composite", _PKG / "training" / "core")
@@ -55,11 +57,11 @@ def _files() -> list:
 
 def _calls_in_file(path: Path) -> list[tuple[str, str, int]] | None:
     """The bare calls of one module, or None when it does not parse."""
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     return None if tree is None else bare_calls(tree)
 
 
-_SCAN = one_pass.scan(_files, _calls_in_file)
+_SCAN = pass_scan(_files, _calls_in_file)
 
 
 def _scan() -> Counter:
@@ -92,4 +94,4 @@ def f(name, y, base, groups):
     q = call_transform(t, "fit", y, base, groups=groups)
     return t.inverse(y, base, p)
 '''
-    assert [(fn, op) for fn, op, _ in bare_calls(ast.parse(src))] == [("f", "fit"), ("f", "inverse")]
+    assert [(fn, op) for fn, op, _ in bare_calls(ast.parse(src))] == [("f", "fit"), ("f", "inverse")]  # one-parse-ok: a synthetic snippet, not the corpus

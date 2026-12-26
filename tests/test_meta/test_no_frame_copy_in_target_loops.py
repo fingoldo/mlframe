@@ -14,9 +14,11 @@ from collections import Counter
 from pathlib import Path
 
 import mlframe
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = (_PKG / "training" / "composite", _PKG / "training" / "core")
@@ -63,13 +65,13 @@ def _files() -> list:
 
 def _copies_in_file(path):
     """What one file contributes to this check."""
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     if tree is None:
         return None
     return list(frame_copies(tree, path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")))
 
 
-_SCAN = one_pass.scan(_files, _copies_in_file)
+_SCAN = pass_scan(_files, _copies_in_file)
 
 
 def _scan() -> Counter:
@@ -107,4 +109,4 @@ def test_the_scan_sees_a_copy_and_honours_the_marker():
         "    e = train_df.copy(deep=False)\n"
         "    return a, b, c, d, e\n"
     )
-    assert frame_copies(ast.parse(src), src) == [("train_df.copy", 2), ("concat(column selection)", 5)]
+    assert frame_copies(ast.parse(src), src) == [("train_df.copy", 2), ("concat(column selection)", 5)]  # one-parse-ok: a synthetic snippet, not the corpus

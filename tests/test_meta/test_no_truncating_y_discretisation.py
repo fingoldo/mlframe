@@ -12,7 +12,10 @@ import ast
 import pathlib
 
 from ._scan_guard import assert_scanned_enough
-from tests.test_meta._one_pass import one_pass
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection"
 
@@ -46,7 +49,7 @@ def _densified_earlier(stmts: list, name: str, upto: int) -> bool:
 def find_truncating_y_casts(root: pathlib.Path = _ROOT) -> list[str]:
     """Every ``<y> = <y>.astype(np.int64)`` assigned in the body of an ``if`` that compares a count against 32."""
     hits: list[str] = []
-    scan = _SCAN if root == _ROOT else one_pass.scan(lambda: _files(root), _casts_in_file)
+    scan = _SCAN if root == _ROOT else pass_scan(lambda: _files(root), _casts_in_file)
     for path, lines in scan.results().items():
         hits += [f"{path.relative_to(root).as_posix()}:{ln}" for ln in lines]
     return hits
@@ -60,7 +63,7 @@ def _files(root: pathlib.Path = _ROOT) -> list[pathlib.Path]:
 def _casts_in_file(path: pathlib.Path) -> list[int]:
     """What one file contributes to this check."""
     hits: list[int] = []
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = tree_of(path)
     for node in ast.walk(tree):
         if not (isinstance(node, ast.If) and _compares_against_32(node.test)):
             continue
@@ -74,7 +77,7 @@ def _casts_in_file(path: pathlib.Path) -> list[int]:
     return hits
 
 
-_SCAN = one_pass.scan(_files, _casts_in_file)
+_SCAN = pass_scan(_files, _casts_in_file)
 
 
 def test_no_fe_module_truncates_a_float_target_to_int64():

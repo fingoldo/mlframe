@@ -108,7 +108,7 @@ def test_no_sibling_top_level_imports_its_own_facade() -> None:
     for sibling, facades in _FORBIDDEN_BACKIMPORTS.items():
         path = _module_path(sibling)
         assert path.is_file(), f"{sibling} -> expected source at {path}, which does not exist -- update _FORBIDDEN_BACKIMPORTS"
-        tree = parsed_ast(path)
+        tree = parsed_ast(path)  # one-parse-ok: one module named by the table of facades
         if tree is None:
             continue
         imported = _top_level_internal_imports(tree, sibling)

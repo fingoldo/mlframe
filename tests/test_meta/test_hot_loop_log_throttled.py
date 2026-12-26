@@ -56,5 +56,5 @@ def _bare_level_calls_in_loops(tree: ast.AST) -> list[int]:
 @pytest.mark.parametrize("rel", _FILES)
 def test_no_bare_level_log_inside_loop(rel):
     """No file in the list logs at warning/error level from inside a loop."""
-    tree = ast.parse((MLFRAME_DIR / rel).read_text(encoding="utf-8"))
+    tree = ast.parse((MLFRAME_DIR / rel).read_text(encoding="utf-8"))  # one-parse-ok: one module listed by the test
     assert _bare_level_calls_in_loops(tree) == [], f"{rel}: unthrottled warning/error inside a loop at lines {_bare_level_calls_in_loops(tree)}"

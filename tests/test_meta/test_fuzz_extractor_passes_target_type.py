@@ -12,7 +12,10 @@ import ast
 from pathlib import Path
 
 from tests.test_meta._scan_guard import assert_scanned_enough
-from tests.test_meta._one_pass import one_pass
+import pytest
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FUZZ_DIR = REPO_ROOT / "tests" / "training" / "fuzz"
@@ -23,10 +26,10 @@ MIN_CONSTRUCTIONS = 5
 ALLOWED_FLAG_ONLY = {"test_fuzz_target_type_mapping.py": "constructs the flag-only extractor to pin that it resolves a quantile-regression combo to binary classification"}
 
 
-def constructions_without_target_type(source: str) -> list[int]:
+def constructions_without_target_type(source: str, tree: "ast.Module | None" = None) -> list[int]:
     """Line numbers of ``SimpleFeaturesAndTargetsExtractor(...)`` calls that pass neither ``target_type=`` nor ``**kwargs``."""
     bad = []
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree if tree is not None else ast.parse(source)):  # one-parse-ok: a synthetic snippet; the corpus passes its tree
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -38,11 +41,11 @@ def constructions_without_target_type(source: str) -> list[int]:
     return sorted(bad)
 
 
-def _count_constructions(source: str) -> int:
+def _count_constructions(source: str, tree: "ast.Module | None" = None) -> int:
     """Number of extractor constructions in ``source``."""
     return sum(
         1
-        for node in ast.walk(ast.parse(source))
+        for node in ast.walk(tree if tree is not None else ast.parse(source))  # one-parse-ok: a synthetic snippet; the corpus passes its tree
         if isinstance(node, ast.Call) and (getattr(node.func, "id", None) == EXTRACTOR or getattr(node.func, "attr", None) == EXTRACTOR)
     )
 
@@ -66,11 +69,11 @@ def _files() -> list:
 
 def _constructions_in_file(path: Path) -> tuple[int, list[int]]:
     """What one file contributes to this check."""
-    source = path.read_text(encoding="utf-8")
-    return _count_constructions(source), constructions_without_target_type(source)
+    source, tree = text_of(path), tree_of(path)
+    return _count_constructions(source, tree), constructions_without_target_type(source, tree)
 
 
-_SCAN = one_pass.scan(_files, _constructions_in_file)
+_SCAN = pass_scan(_files, _constructions_in_file)
 
 
 def test_every_fuzz_suite_passes_the_exact_target_type() -> None:

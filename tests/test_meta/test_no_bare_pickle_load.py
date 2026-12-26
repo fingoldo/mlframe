@@ -10,8 +10,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
-from tests.test_meta._one_pass import one_pass
+from tests.test_meta._shared_ast_cache import walk_cached
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent  # mlframe/
 _SRC_ROOT = _REPO_ROOT / "src" / "mlframe"
@@ -65,7 +68,7 @@ def _find_pickle_load_calls(path: Path) -> list[tuple[int, str, str]]:
     Detects both attribute-form ``pickle.load(f)`` and ``from pickle import load`` -> bare ``load(f)``. We err on the side of false positives for the attribute form
     (any ``<obj>.load`` from a module aliased ``pickle`` / ``_pickle`` / ``pkl`` is flagged) -- the whitelist absorbs the legit cases.
     """
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     if tree is None:
         return []
 
@@ -116,7 +119,7 @@ def _iter_src_files() -> list[Path]:
     return files
 
 
-_PICKLE_SCAN = one_pass.scan(_iter_src_files, _find_pickle_load_calls)
+_PICKLE_SCAN = pass_scan(_iter_src_files, _find_pickle_load_calls)
 
 
 def test_no_bare_pickle_load_outside_safe_pickle() -> None:

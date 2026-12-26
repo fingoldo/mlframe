@@ -15,8 +15,10 @@ import mlframe
 from mlframe.training.composite.transforms import TRANSFORMS_REGISTRY
 
 from tests.test_meta._scan_guard import assert_scanned_enough
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+import pytest
+from tests.test_meta._gates_pass import pass_scan, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _SRC = Path(mlframe.__file__).resolve().parent
 
@@ -56,11 +58,11 @@ def _scanned_files() -> list[Path]:
 
 def _literals_in_file(path: Path) -> int | None:
     """The number of registry-name literals in one module, or None when it does not parse."""
-    tree = parsed_ast(path)
+    tree = tree_of(path)
     return None if tree is None else _name_literals(tree, set(TRANSFORMS_REGISTRY))
 
 
-_SCAN = one_pass.scan(_scanned_files, _literals_in_file)
+_SCAN = pass_scan(_scanned_files, _literals_in_file)
 
 
 def test_transform_name_tables_in_src_are_derived_or_explained():

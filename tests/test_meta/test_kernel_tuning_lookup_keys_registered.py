@@ -9,7 +9,8 @@ new unwritten read fails at once, and a key that became written or is no longer 
 
 from __future__ import annotations
 from tests.test_meta._scan_guard import assert_scanned_enough
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_cached
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._shared_ast_cache import walk_cached
 
 import ast
 import os
@@ -17,7 +18,11 @@ import re
 from functools import cache
 from pathlib import Path
 
+import pytest
+
 import orjson
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 BASELINE = Path(__file__).with_name("_kernel_tuning_unwritten_keys_baseline.json")
@@ -38,38 +43,53 @@ def _literal(node: ast.AST) -> str | None:
 _CANDIDATE = re.compile(r"kernel_name|\.\s*(?:lookup|" + "|".join(_WRITE_METHODS) + r")\s*\((?:\s|\(|#[^\n]*)*[rRuU]{0,2}[\"']")
 
 
-@cache
-def _scan() -> tuple[dict[str, list[str]], set[str]]:
-    """``({lookup key: [file:line, ...]}, {written keys})`` over ``src``, computed once per process and shared by the tests below: do not mutate it."""
-    lookups: dict[str, list[str]] = {}
-    written: set[str] = set()
-    sweep_pkg = SRC / "mlframe" / "feature_selection" / "_benchmarks" / "kernel_tuning_cache"
-    sweep_prefix = str(sweep_pkg) + os.sep
+_SWEEP_PREFIX = str(SRC / "mlframe" / "feature_selection" / "_benchmarks" / "kernel_tuning_cache") + os.sep
+
+
+def _scanned_files() -> list[Path]:
+    """:func:`_py_files`, with the vacuity floor."""
     files = _py_files()
     assert_scanned_enough(len(files), "src/mlframe")
-    for path in files:
-        try:
-            tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8", errors="replace"))  # the process-wide parse cache first
-        except SyntaxError:
+    return files
+
+
+def _keys_in(path: Path) -> "tuple[list[tuple[str, str]], set[str]]":
+    """``([(lookup key, file:line)], {written keys})`` of one file."""
+    lookups: list[tuple[str, str]] = []
+    written: set[str] = set()
+    in_sweeps = str(path).startswith(_SWEEP_PREFIX)
+    if not in_sweeps and not _CANDIDATE.search(text_of(path)):
+        return lookups, written
+    for node in walk_cached(tree_of(path)):
+        if in_sweeps and (lit := _literal(node)):
+            written.add(lit)
+        if not isinstance(node, ast.Call):
             continue
-        in_sweeps = str(path).startswith(sweep_prefix)
-        if not in_sweeps and not _CANDIDATE.search(source_text(path) or ""):
+        for kw in node.keywords:
+            if kw.arg == "kernel_name" and (name := _literal(kw.value)):
+                written.add(name)
+        func = node.func
+        if not (isinstance(func, ast.Attribute) and node.args and (key := _literal(node.args[0]))):
             continue
-        for node in walk_cached(tree):
-            if in_sweeps and (lit := _literal(node)):
-                written.add(lit)
-            if not isinstance(node, ast.Call):
-                continue
-            for kw in node.keywords:
-                if kw.arg == "kernel_name" and (name := _literal(kw.value)):
-                    written.add(name)
-            func = node.func
-            if not (isinstance(func, ast.Attribute) and node.args and (key := _literal(node.args[0]))):
-                continue
-            if func.attr == "lookup":
-                lookups.setdefault(key, []).append(f"{path.relative_to(SRC)}:{node.lineno}")
-            elif func.attr in _WRITE_METHODS:
-                written.add(key)
+        if func.attr == "lookup":
+            lookups.append((key, f"{path.relative_to(SRC)}:{node.lineno}"))
+        elif func.attr in _WRITE_METHODS:
+            written.add(key)
+    return lookups, written
+
+
+_KEYS = pass_scan(_scanned_files, _keys_in)
+
+
+@cache
+def _scan() -> tuple[dict[str, list[str]], set[str]]:
+    """``({lookup key: [file:line, ...]}, {written keys})`` over ``src``, merged from the shared pass: do not mutate it."""
+    lookups: dict[str, list[str]] = {}
+    written: set[str] = set()
+    for file_lookups, file_written in _KEYS.results().values():
+        for key, site in file_lookups:
+            lookups.setdefault(key, []).append(site)
+        written |= file_written
     return lookups, written
 
 
@@ -114,6 +134,6 @@ def test_the_text_prefilter_keeps_every_call_shape_the_walk_reads():
     )
     for text in candidates:
         assert _CANDIDATE.search(text), text
-        assert any(isinstance(n, ast.Call) for n in ast.walk(ast.parse(text))), text
+        assert any(isinstance(n, ast.Call) for n in ast.walk(ast.parse(text))), text  # one-parse-ok: synthetic source
     for text in ("cache.lookup(key)", "d.update(other)", "f.write(data)", "x = foo(1)"):
         assert not _CANDIDATE.search(text), text

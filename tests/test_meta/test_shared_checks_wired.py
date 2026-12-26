@@ -1441,7 +1441,8 @@ _fuzz_marked = gates.add(_scan_marked, *_MARKER_FLOORS[2])
 @pytest.mark.parametrize("marker,min_marked", _MARKER_FLOORS)
 def test_marked_tests_are_selected_by_some_ci_run(marker, min_marked):
     """The per-push run deselects `slow`/`gpu`; some other CI run must select them, or they never run anywhere."""
-    {"slow": _slow_marked, "gpu": _gpu_marked, "fuzz": _fuzz_marked}[marker]()
+    assert_selected = {"slow": _slow_marked, "gpu": _gpu_marked, "fuzz": _fuzz_marked}[marker]
+    assert_selected()
 
 
 # Every status word a tracker row in audits/ uses. Wider than the checker's default four because the rounds were written weeks apart with their own words (DONE in

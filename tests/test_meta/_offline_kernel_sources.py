@@ -50,7 +50,7 @@ def _str_constant(rel_path: str, name: str) -> str:
 
 def _literal_constant(rel_path: str, name: str) -> dict:
     """The module-level literal ``name`` of ``src/mlframe/<rel_path>`` (a dict of C expressions that production splices into a kernel), read by AST."""
-    tree = ast.parse((ROOT / rel_path).read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / rel_path).read_text(encoding="utf-8"))  # one-parse-ok: one module named by the caller
     for node in tree.body:
         targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
         if any(isinstance(t, ast.Name) and t.id == name for t in targets) and node.value is not None:

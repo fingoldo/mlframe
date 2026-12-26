@@ -27,8 +27,10 @@ from pathlib import Path
 import orjson
 import pytest
 
-from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_cached
-from tests.test_meta._one_pass import one_pass
+from tests.test_meta._shared_ast_cache import walk_cached
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_fe_budget_conflict_baseline.json"
@@ -127,11 +129,11 @@ def _files() -> list:
 def _conflicts_in_file(py) -> set[str]:
     """What one file contributes to this check."""
     out: set[str] = set()
-    text = source_text(py)
+    text = text_of(py)
     # every finding needs a literal ``fe_max_steps`` pin (call keyword, dict key or preset), so other files cannot offend
     if text is None or "fe_max_steps" not in text:
         return out
-    tree = parsed_ast(py)
+    tree = tree_of(py)
     if tree is None:
         return out
     rel = py.relative_to(_TESTS_DIR).as_posix()
@@ -148,7 +150,7 @@ def _conflicts_in_file(py) -> set[str]:
     return out
 
 
-_SCAN = one_pass.scan(_files, _conflicts_in_file)
+_SCAN = pass_scan(_files, _conflicts_in_file)
 
 
 def _build_offending_set() -> set[str]:
@@ -202,7 +204,7 @@ def test_detector_flags_only_the_real_conflicts():
 
     Without this the gate would look healthy forever if the matcher broke, since a baseline-diff test is green exactly when it finds nothing new.
     """
-    tree = ast.parse(_SAMPLE_CONFLICT)
+    tree = ast.parse(_SAMPLE_CONFLICT)  # one-parse-ok: a synthetic snippet, not the corpus
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
