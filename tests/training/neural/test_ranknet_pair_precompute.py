@@ -122,7 +122,7 @@ def test_mlp_ranker_fit_uses_fastpath_end_to_end():
     X = rng.standard_normal((100, 4)).astype(np.float32)
     y = rng.integers(0, 4, size=100).astype(np.float32)
     group_ids = np.repeat(np.arange(10), 10)
-    model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, seed=1)
+    model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, random_state=1)
     model.fit(X, y, group_ids)
     pred = model.predict(X)
     assert pred.shape == (100,)

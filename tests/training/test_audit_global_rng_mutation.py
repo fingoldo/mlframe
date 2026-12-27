@@ -74,7 +74,7 @@ def test_ranker_fit_no_global_torch_or_np_seed() -> None:
     X = rng.normal(size=(60, 4)).astype(np.float32)
     y = rng.integers(0, 3, size=60).astype(np.float32)
     groups = np.repeat(np.arange(12), 5)
-    ranker = MLPRanker(n_estimators=1, hidden_layers=(8,), seed=5)
+    ranker = MLPRanker(n_estimators=1, hidden_layers=(8,), random_state=5)
     np.random.seed(777)
     before = np.random.get_state()
     ranker.fit(X, y, groups)

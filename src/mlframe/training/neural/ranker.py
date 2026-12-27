@@ -441,8 +441,7 @@ class MLPRanker(RegressorMixin, BaseEstimator):
     Hyperparameters:
         loss_fn      : "ranknet" (default) or "listnet"
         n_estimators : epoch count (default 100). Named to match the sibling CatBoostRanker /
-                       XGBRanker / LGBMRanker booster-style constructors in this same module (see ``ranking.py``'s ``iterations`` -> ``n_estimators`` normalization); ``n_epochs`` is
-                       accepted as an alias for callers coming from the ``n_epochs``-named neural regressors in ``training/neural/`` (``FieldGroupedMLPRegressor`` etc.).
+                       XGBRanker / LGBMRanker booster-style constructors in this same module (see ``ranking.py``'s ``iterations`` -> ``n_estimators`` normalization).
         learning_rate: AdamW lr (default 1e-3)
         hidden_layers: tuple of hidden-layer sizes (default (64, 64))
         dropout      : (default 0.1)
@@ -466,16 +465,9 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         enable_checkpointing: bool = False,
         accumulate_grad_batches: int = 1,
         queries_per_batch: int = 32,
-        n_epochs: int | None = None,
-        seed: int | None = None,
     ):
         self.loss_fn = loss_fn
-        if n_epochs is not None:
-            # Alias for callers coming from the n_epochs-named neural regressors in training/neural/; n_estimators stays the canonical name (matches the booster-style
-            # CatBoostRanker/XGBRanker/ LGBMRanker constructors this class is normalized alongside in ranking.py).
-            n_estimators = n_epochs
         self.n_estimators = n_estimators
-        self.n_epochs = n_epochs
         self.learning_rate = learning_rate
         # The network builder takes one width for every layer, so differing sizes would be silently flattened to the first (40-F10).
         # Refuse here rather than train an architecture other than the one asked for.
@@ -484,13 +476,7 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         self.hidden_layers = hidden_layers
         self.dropout = dropout
         self.early_stopping_patience = early_stopping_patience
-        if seed is not None:
-            # Deprecated back-compat alias: every other BaseEstimator subclass in this codebase names its
-            # RNG param random_state; seed is kept only so pre-existing callers don't get a TypeError.
-            logger.warning("MLPRanker: 'seed' is deprecated, use 'random_state' instead. Overriding random_state=%r with seed=%r.", random_state, seed)
-            random_state = seed
         self.random_state = random_state
-        self.seed = seed
         self.verbose = verbose
         self.enable_checkpointing = enable_checkpointing
         # OPT-7: TRUE LTR batch packing. GroupBatchSampler packs N=``queries_per_batch`` queries into each yielded batch; the Dataset composes per-query (i_idx, j_idx)
@@ -718,11 +704,11 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         support raw categoricals).
         """
         # drop global RNG mutations -- they silently overwrote caller's torch/numpy stream and broke reproducibility for any sibling code in the same process. Downstream
-        # consumers already use local generators (lines 224 + 488/509: np.random.default_rng(self.seed) and the per-sampler seed kwarg); the only remaining torch RNG
+        # consumers already use local generators (lines 224 + 488/509: np.random.default_rng(self.random_state) and the per-sampler seed kwarg); the only remaining torch RNG
         # surface is model init / DataLoader shuffle, which honour torch.Generator passed through Lightning's `seed_everything(workers=False)`-equivalent contract. If the
         # caller wants global torch determinism they call torch.manual_seed themselves before calling fit.
 
-        # Seed the network weight-init / dropout draws so two fit() calls with the same `seed` are bit-identical, as the constructor's own docstring promises -- pre-fix
+        # Seed the network weight-init / dropout draws so two fit() calls with the same `random_state` are bit-identical, as the constructor's own docstring promises -- pre-fix
         # only GroupBatchSampler's query-shuffle order (a local numpy RNG, per the note above) was seeded; torch's global RNG (weight init / dropout) drew from whatever
         # process-wide state happened to exist at call time. Save/restore (not a permanent torch.manual_seed) keeps this from polluting sibling code in the same process,
         # honouring the original "no global RNG mutation" concern while still making THIS estimator's own repeated fit() calls reproducible.

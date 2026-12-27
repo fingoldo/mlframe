@@ -721,9 +721,6 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
         "MI memo: a column's MI is a pure function of its content and bin count. Measured 1.72x on 4 threads (cold misses); "
         "holding the lock across the compute would serialise that."
     ),
-    ("filters/_optimal_joint_edges.py", "column_facts"): (
-        "column facts are a pure function of the column content. Part of edges_optimal_joint, measured 2.77x on 4 threads."
-    ),
     ("filters/_optimal_joint_edges.py", "memo"): ("generic memo of a pure compute callable. Part of edges_optimal_joint, measured 2.77x on 4 threads."),
     ("filters/_optimal_joint_edges.py", "fold_target"): (
         "binned validation target of one fold is a pure function of (y, fold). Part of edges_optimal_joint, measured 2.77x on 4 threads."
@@ -735,10 +732,6 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
     ("filters/_target_encoding_fe.py", "column_string_codes"): (
         "string coding of a column is a pure function of its content. Measured only 1.18x on 4 threads (GIL-bound), kept as an exemption "
         "by explicit owner choice to keep even that."
-    ),
-    ("filters/discretization/_null_binner.py", "_slot"): (
-        "code column of (column, edges) is a pure function of both; re-checked under the lock before the insert. Encoding outside the lock: "
-        "100k optimal_joint honest floor 12.4 s -> 10.9 s (slot building thread time 15.0 s -> 11.1 s)."
     ),
     ("filters/_optimal_joint_edges.py", "content_key"): (
         "content hash of a view of a read-only array is a pure function of the view; a concurrent miss hashes the column twice (0.77 ms at 100k rows)."
@@ -764,14 +757,8 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
     ("filters/_resident_candidate_mi.py", "_pair_index_arrays"): (
         "pair-index upload memo keyed by (device, pairs): a concurrent miss uploads the same arrays and the store overwrites an identical value."
     ),
-    ("filters/_unified_fe_gate.py", "raw_mi_noise_floor"): (
-        "raw-MI noise-floor memo keyed by the matrix and target hashes: a pure function of the key; both branches re-read the memo under the lock before computing."
-    ),
     ("reporting/_diagnostics_adversarial.py", "_render_adversarial_panel"): (
         "adversarial-validation memo keyed by the frames' signature; the fit runs outside the lock by design, and two misses store the same spec (audit 26-F22)."
-    ),
-    ("training/composite/discovery/_per_base_x.py", "get_or_build"): (
-        "double-checked insert: the second block re-reads under the lock and the first stored value wins (audit 34-F28)."
     ),
     ("training/suite_artefact_cache.py", "_adopt_unknown_disk_entries"): (
         "only called from _evict_lru_locked, whose callers hold self._lock; the gate cannot see the caller's lock."

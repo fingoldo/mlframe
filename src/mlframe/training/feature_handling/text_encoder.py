@@ -22,7 +22,6 @@ import logging
 from typing import (
     TYPE_CHECKING,
     Any,
-    List,
     Literal,
     Optional,
     Sequence,
@@ -97,14 +96,6 @@ def _column_to_string_iter(
         pass
 
     raise TypeError(f"unsupported DataFrame type {type(df).__name__}; expected polars or pandas")
-
-
-def _column_to_string_list(
-    df: Any,
-    column: str,
-) -> List[str]:
-    """Materialised List[str] form for legacy callers / tests; prefer ``_column_to_string_iter`` in hot paths."""
-    return list(_column_to_string_iter(df, column))
 
 
 class TextColumnEncoder:

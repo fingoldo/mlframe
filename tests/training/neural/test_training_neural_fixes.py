@@ -384,7 +384,7 @@ def test_f9_muon_adamw_hybrid_state_dict_round_trips():
 
 
 # ----------------------------------------------------------------------
-# F10 -- MLPRanker(seed=...) fully seeds torch's global RNG (save/restore, not a permanent mutation).
+# F10 -- MLPRanker(random_state=...) fully seeds torch's global RNG (save/restore, not a permanent mutation).
 # ----------------------------------------------------------------------
 
 
@@ -433,7 +433,7 @@ def test_f10_mlp_ranker_same_seed_gives_the_same_initialisation_and_a_matching_f
     def _fit_predict(seed):
         """Fit predict."""
         torch.manual_seed(999)  # a DIFFERENT ambient global seed each call, to prove `seed=` itself controls init
-        model = MLPRanker(seed=seed, n_estimators=3, hidden_layers=(8,), early_stopping_patience=None)
+        model = MLPRanker(random_state=seed, n_estimators=3, hidden_layers=(8,), early_stopping_patience=None)
         model.fit(X, y, group_ids)
         return model.predict(X)
 
@@ -474,7 +474,7 @@ def test_f10_mlp_ranker_restores_global_torch_rng_state():
     torch.manual_seed(1234)
     before = torch.rand(4)  # consume + record the ambient stream's next draw
     torch.manual_seed(1234)
-    model = MLPRanker(seed=99, n_estimators=2, hidden_layers=(8,), early_stopping_patience=None)
+    model = MLPRanker(random_state=99, n_estimators=2, hidden_layers=(8,), early_stopping_patience=None)
     model.fit(X, y, group_ids)
     after = torch.rand(4)
     assert torch.allclose(before, after), "fit() must not permanently pollute the caller's global torch RNG stream"
@@ -568,7 +568,7 @@ def test_f14_x_to_array_warns_on_dropped_columns(caplog):
 
     from mlframe.training.neural.ranker import MLPRanker
 
-    model = MLPRanker(seed=0)
+    model = MLPRanker(random_state=0)
     df = pd.DataFrame({"num": [1.0, 2.0, 3.0], "cat": ["a", "b", "c"]})
     with caplog.at_level(logging.WARNING, logger="mlframe.training.neural.ranker"):
         arr = model._x_to_array(df)
@@ -582,7 +582,7 @@ def test_f14_x_to_array_silent_when_all_numeric(caplog):
 
     from mlframe.training.neural.ranker import MLPRanker
 
-    model = MLPRanker(seed=0)
+    model = MLPRanker(random_state=0)
     df = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
     with caplog.at_level(logging.WARNING, logger="mlframe.training.neural.ranker"):
         model._x_to_array(df)

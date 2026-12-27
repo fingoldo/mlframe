@@ -24,11 +24,6 @@ def _contiguous_blocks(n_horizons: int, block_size: int) -> list[list[int]]:
     return [list(range(i, min(i + block_size, n_horizons))) for i in range(0, n_horizons, block_size)]
 
 
-def _pooled_rmse(pred: np.ndarray, actual: np.ndarray) -> float:
-    """Compute RMSE pooled over all elements of ``pred`` and ``actual``."""
-    return float(np.sqrt(np.mean((pred - actual) ** 2)))
-
-
 class DirectMultiHorizonEnsemble(RegressorMixin, BaseEstimator):
     """One independently-fit model per horizon block, each predicting directly from origin-time features.
 

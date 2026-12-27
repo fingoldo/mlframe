@@ -757,6 +757,12 @@ _KEPT_TEST_REFERENCES = {
     "_fused_column",  # the per-candidate cupy build of one dispersion column, the reference of the one-launch disp_columns kernel (test_dispersion_column_kernel)
     "fourier_block_host",  # the numba host evaluation of the Fourier / chirp block, the reference the device fourier_block is checked against (test_fourier_block_host_twin)
     "_rff_analytic_mixed_partial_energy",  # the closed-form mixed-partial energy of the RFF seeder, the oracle test_gradient_energy_gram checks the sampled estimate against
+    "_host_numpy",  # the numpy references of the top-gains and pair-correlation kernels; the *_backend_ktc tests compare the device and njit forms to them
+    "_fingerprint_weights",  # the per-row weights of the fingerprint chain, the reference of the fused kernel (test_bin_fingerprint_fused_equals_chain)
+    "_spearman_corr",  # the scipy form of one column, the reference of _spearman_corr_batch (test_biz_val_monotonic_stability_batched_spearman_equivalence)
+    "score_pairs_gpu",  # the screen twin of the pair residual kernel, compared to the host form by test__pair_residual_screen_twin (keep-all-kernels rule)
+    "kernel_counts",  # the registry factory the register-pressure test compiles the counts kernel through
+    "show_classifier_calibration",  # the stub defined when the private finance package is absent; callers import the name
     "_member_pct_ranks_numpy",  # the numpy oracle of the nogil numba member-rank kernel; test_member_pct_ranks_kernel compares them
     "_bspline_basis_values_numpy",  # the numpy oracle of the compiled B-spline twin; test_bspline_basis_kernel compares them
     "fit_logistic_ridge_newton_numpy",  # the numpy Newton reference of the gate fit; test_gate_newton_kernel compares them

@@ -56,7 +56,7 @@ def subset_predictions(X: pd.DataFrame, y: np.ndarray, subsets: Sequence[Sequenc
 
     out: List[np.ndarray] = []
     for columns in subsets:
-        predictions = np.zeros(len(labels), dtype=np.float64)
+        predictions = np.full(len(labels), np.nan, dtype=np.float64)
         matrix = X[list(columns)].to_numpy(dtype=np.float64)
         for train_index, test_index in folds:
             model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))

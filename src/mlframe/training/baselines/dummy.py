@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import re
 from typing import Any, Sequence
 
 import numpy as np
@@ -203,17 +202,6 @@ def _baseline_inputs_hash(
 # ---------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------
-
-
-_SLUG_RE = re.compile(r"[^a-zA-Z0-9_]+")
-
-
-def _slugify(s: str) -> str:
-    """Cheap slugifier for safe path components (D11)."""
-    if not s:
-        return "unnamed"
-    _slug = _SLUG_RE.sub("_", str(s)).strip("_")
-    return "unnamed" if _slug == "" else _slug
 
 
 def _is_finite_mask(y: np.ndarray) -> np.ndarray:

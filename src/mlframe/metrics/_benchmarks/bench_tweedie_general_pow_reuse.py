@@ -17,7 +17,7 @@ import numpy as np, time
 from numba import njit
 from mlframe.utils.gpu_sync import synchronize_gpu_if_available
 
-NP = dict(cache=True, fastmath=True, nogil=True)
+NP = dict(cache=True, fastmath={"nsz", "arcp", "contract", "afn", "reassoc"}, nogil=True)
 
 
 @njit(**NP)

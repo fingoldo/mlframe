@@ -98,6 +98,10 @@ if _HAS_NUMBA:  # pragma: no branch
     _leaf_weights_kernel = numba.njit(parallel=True, cache=True)(_leaf_weights_kernel)
 
 
+#: fastmath without the assumption that nothing is NaN: the kernel writes NaN for a row with no weight.
+_NAN_SAFE_FASTMATH = {"nsz", "arcp", "contract", "afn", "reassoc"}
+
+
 def _batch_weighted_quantiles_kernel(
     w: np.ndarray, y_train: np.ndarray, levels: np.ndarray, out: np.ndarray, start: int,
 ) -> None:
@@ -179,9 +183,9 @@ def _interp_level(posbuf: np.ndarray, vbuf: np.ndarray, x: float, m: int) -> flo
 
 
 if _HAS_NUMBA:  # pragma: no branch
-    _sorted_nonzero_members = numba.njit(cache=True, fastmath=True)(_sorted_nonzero_members)
-    _interp_level = numba.njit(cache=True, fastmath=True)(_interp_level)
-    _batch_weighted_quantiles_kernel = numba.njit(parallel=True, cache=True, fastmath=True)(_batch_weighted_quantiles_kernel)
+    _sorted_nonzero_members = numba.njit(cache=True, fastmath=_NAN_SAFE_FASTMATH)(_sorted_nonzero_members)
+    _interp_level = numba.njit(cache=True, fastmath=_NAN_SAFE_FASTMATH)(_interp_level)
+    _batch_weighted_quantiles_kernel = numba.njit(parallel=True, cache=True, fastmath=_NAN_SAFE_FASTMATH)(_batch_weighted_quantiles_kernel)
 
 logger = logging.getLogger(__name__)
 

@@ -17,9 +17,11 @@ from mlframe.utils.numeric_floors import SOFTMAX_TEMP_FLOOR
 
 # Attention/softmax/RFF kernels: fastmath=True for cuBLAS parity. See module docstring.
 NUMBA_NJIT_PARAMS = dict(fastmath=True, cache=True, nogil=True)
+# The same speed-ups without the assumption that nothing is NaN or inf, for a kernel that tests for them.
+NAN_SAFE_NJIT_PARAMS = dict(fastmath={"nsz", "arcp", "contract", "afn", "reassoc"}, cache=True, nogil=True)
 
 
-@numba.njit(**NUMBA_NJIT_PARAMS)
+@numba.njit(**NAN_SAFE_NJIT_PARAMS)
 def softmax_stable_inplace(logits: np.ndarray) -> None:  # pragma: no cover
     """In-place numerically stable softmax over a 1-D array.
 

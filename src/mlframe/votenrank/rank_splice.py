@@ -65,7 +65,7 @@ def segment_rank_splice(
         permutation of the first argsort IS the rank vector)."""
         order = np.argsort(v, kind="stable")  # stable: ties keep row order instead of a platform-dependent scramble
         r = np.empty(v.size, dtype=order.dtype)
-        r[order] = np.arange(v.size)
+        r[order] = np.arange(v.size)  # ordinal-rank-ok: each row takes one slot of the sorted main values
         return r
 
     out = main_arr.copy()

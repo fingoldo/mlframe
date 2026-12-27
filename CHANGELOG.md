@@ -7,6 +7,9 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- Tied values get the same rank in the tail-concentration check, the interaction prerank and the engineered-separability panels; position used to break the tie.
+- Boosting-leaf and random-feature out-of-fold columns are NaN (no leaf) on rows no fold validated, not uninitialised memory or zeros.
+- **Breaking:** `MLPRanker` takes `n_estimators` and `random_state` only; the `n_epochs` and `seed` aliases are removed.
 - Two places where threads could enter numba `parallel=True` kernels at once, which aborts the process on the `workqueue` threading layer: the bootstrap scorer pool and the discretisation warm-up (the warm-up now runs only on TBB).
 
 ### Behaviour change
