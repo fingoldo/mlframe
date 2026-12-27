@@ -21,12 +21,12 @@ def test_nan_relevance_labels_are_refused():
     X, y, group = _data()
     y[3] = np.nan
     with pytest.raises(ValueError, match="NaN or inf"):
-        MLPRanker(n_epochs=1, random_state=0).fit(X, y, group_ids=group)
+        MLPRanker(n_estimators=1, random_state=0).fit(X, y, group_ids=group)
 
 
 def test_predict_refuses_a_different_feature_count():
     """predict with a different number of columns than fit raises instead of scoring garbage (40-F22)."""
     X, y, group = _data()
-    m = MLPRanker(n_epochs=1, random_state=0).fit(X, y, group_ids=group)
+    m = MLPRanker(n_estimators=1, random_state=0).fit(X, y, group_ids=group)
     with pytest.raises(ValueError, match="features"):
         m.predict(X[:, :2])

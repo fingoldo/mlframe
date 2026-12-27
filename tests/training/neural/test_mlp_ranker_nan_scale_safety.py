@@ -45,7 +45,7 @@ def test_fit_with_nan_input_does_not_crash(rng):
     from mlframe.training.neural.ranker import MLPRanker
 
     X, y, g = _make_data(rng, nan_frac=0.1)
-    model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, seed=1)
+    model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, random_state=1)
     model.fit(X, y, g)
     pred = model.predict(X)
     assert np.all(np.isfinite(pred)), "predictions must be finite after NaN imputation"
@@ -56,7 +56,7 @@ def test_imputer_uses_train_means_not_inf(rng):
     from mlframe.training.neural.ranker import MLPRanker
 
     X, y, g = _make_data(rng, nan_frac=0.05)
-    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, seed=2)
+    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, random_state=2)
     model.fit(X, y, g)
     assert np.all(np.isfinite(model._impute_means_)), "imputer means must be finite"
     assert model._impute_means_.shape == (X.shape[1],)
@@ -69,7 +69,7 @@ def test_inf_input_also_imputed(rng):
     X, y, g = _make_data(rng)
     X[5, 0] = np.inf
     X[6, 1] = -np.inf
-    model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, seed=3)
+    model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, random_state=3)
     model.fit(X, y, g)
     pred = model.predict(X)
     assert np.all(np.isfinite(pred)), "Inf must also be imputed (not just NaN)"
@@ -81,7 +81,7 @@ def test_all_nan_column_falls_back_to_zero(rng):
 
     X, y, g = _make_data(rng)
     X[:, 0] = np.nan  # entire column NaN
-    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, seed=4)
+    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, random_state=4)
     model.fit(X, y, g)
     # All-NaN col -> mean falls back to 0.0, then z-scaled with std=1.0
     assert model._impute_means_[0] == 0.0
@@ -95,7 +95,7 @@ def test_imputer_does_not_mutate_caller_buffer(rng):
 
     X, y, g = _make_data(rng, nan_frac=0.1)
     nan_count_before = int(np.isnan(X).sum())
-    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, seed=5)
+    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, random_state=5)
     model.fit(X, y, g)
     nan_count_after = int(np.isnan(X).sum())
     assert nan_count_before == nan_count_after, f"MLPRanker.fit must not mutate the caller's X buffer (before={nan_count_before}, after={nan_count_after})"
@@ -107,7 +107,7 @@ def test_scaler_normalises_disparate_magnitude_features(rng):
 
     # Feature 0 in [0, 1], feature 1 in [1e4, 1e6] — without scaling AdamW bounces gradients and val_loss never moves off random-init.
     X, y, g = _make_data(rng, scale_range=(0.5, 1e5))
-    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, seed=6)
+    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, random_state=6)
     model.fit(X, y, g)
     # Post-fit means/stds match the (n_features,) shape and have no zero stds
     assert model._scaler_mean_.shape == (X.shape[1],)
@@ -121,7 +121,7 @@ def test_constant_column_does_not_break_scaler(rng):
 
     X, y, g = _make_data(rng)
     X[:, 2] = 7.0  # constant col
-    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, seed=7)
+    model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, random_state=7)
     model.fit(X, y, g)
     pred = model.predict(X)
     assert np.all(np.isfinite(pred)), "Constant columns must not yield inf/nan when std=0 is substituted to 1.0"
@@ -146,7 +146,7 @@ def test_val_loss_not_nan_with_dirty_input(rng):
 
     MLPRankerLightningModule.validation_step = _spy
     try:
-        model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, seed=8)
+        model = MLPRanker(n_estimators=2, early_stopping_patience=None, verbose=0, random_state=8)
         model.fit(X_tr, y_tr, g_tr, X_val=X_va, y_val=y_va, group_ids_val=g_va)
     finally:
         MLPRankerLightningModule.validation_step = orig_vs

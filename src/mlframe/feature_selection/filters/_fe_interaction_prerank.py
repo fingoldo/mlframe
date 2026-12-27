@@ -195,12 +195,12 @@ def gbm_split_propensity(values: np.ndarray, y: np.ndarray, num_boost_round: int
 
 
 def _rank_desc(scores: np.ndarray) -> np.ndarray:
-    """Competition-free dense ranks (0 = best) for descending ``scores``; ties get the same average-free
-    ordinal rank by stable argsort. Lower rank = more interesting - the common scale for rank fusion."""
-    order = np.argsort(-scores, kind="stable")
-    ranks = np.empty(scores.shape[0], dtype=np.float64)  # Intentional float64: accumulator or output buffer; statistic at float64
-    ranks[order] = np.arange(scores.shape[0], dtype=np.float64)  # Intentional float64: rank statistic accumulator
-    return ranks
+    """Ranks (0 = best) for descending ``scores``, tied scores sharing their average rank and NaN ranking last. Lower rank = more interesting - the common scale for rank fusion.
+
+    Position must not break a tie: an all-zero ingredient (the gradient-boosting one when its fit failed) would otherwise rank the first columns best."""
+    from scipy.stats import rankdata
+
+    return np.asarray(rankdata(-np.where(np.isnan(scores), -np.inf, scores)) - 1.0)
 
 
 def fused_propensity(values: np.ndarray, y: np.ndarray, use_gbm: bool = True) -> np.ndarray:

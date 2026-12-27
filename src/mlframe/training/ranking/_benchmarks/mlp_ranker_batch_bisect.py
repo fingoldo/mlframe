@@ -68,7 +68,7 @@ def run_once() -> tuple[list[float], np.ndarray]:
     pl.Trainer.__init__ = _patched_init
     try:
         torch.manual_seed(999)
-        model = MLPRanker(seed=7, n_estimators=3, hidden_layers=(8,), early_stopping_patience=None)
+        model = MLPRanker(random_state=7, n_estimators=3, hidden_layers=(8,), early_stopping_patience=None)
         model.fit(X, y, group_ids)
     finally:
         pl.Trainer.__init__ = original_init

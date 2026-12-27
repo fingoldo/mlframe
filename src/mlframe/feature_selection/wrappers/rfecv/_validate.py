@@ -133,7 +133,7 @@ def _drop_exact_duplicate_columns(self, X, _group_protected):
                 else:
                     continue
                 # Fixed-size digest key: bytes(hash_array) was an n x 8-byte copy per kept column (p x n x 8 total).
-                _key = (_kind, len(_arr), hashlib.blake2b(np.ascontiguousarray(_hash_array(_arr)).data, digest_size=16).digest())
+                _key = (_kind, len(_arr), hashlib.blake2b(np.ascontiguousarray(_hash_array(_arr)).view(np.uint8).data, digest_size=16).digest())
                 _kept = _hashes.get(_key)
                 if _kept is not None and X[_kept].equals(_ser):
                     _to_drop.append(_col)

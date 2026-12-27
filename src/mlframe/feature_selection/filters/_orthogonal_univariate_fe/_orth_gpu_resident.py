@@ -91,8 +91,8 @@ class _LazyEngMatrix:
     """The engineered columns of a blocked build: scores were kept, the matrix was not. ``host_column(name)`` uploads the winner's source column and re-evaluates it on the device (a column's
     values do not depend on what else is in the call: own preprocess, own recurrence) and returns it on the host."""
 
-    def __init__(self, cp: Any, sources: list, used_bases: list, degrees: list, robust_axis: bool, meta: list, names: list) -> None:
-        self._cp, self._sources, self._bases, self._degrees, self._robust = cp, sources, used_bases, degrees, robust_axis
+    def __init__(self, cp: Any, sources: list, robust_axis: bool, meta: list, names: list) -> None:
+        self._cp, self._sources, self._robust = cp, sources, robust_axis
         self._index = {nm: i for i, nm in enumerate(names)}
         self._meta = meta
 
@@ -143,7 +143,7 @@ def _build_and_score_in_blocks(cp: Any, sources: list, used_bases: list, used_sr
     names = [f"{used_src[ci]}__{code.get(b, b)}{d}" for (ci, b, d) in meta_all]
     name_src = [used_src[ci] for (ci, _b, _d) in meta_all]
     scores = _uplift_scores_frame(names, name_src, raw_mi_map, eng_mi)
-    return _LazyEngMatrix(cp, sources, used_bases, degrees, ra, meta_all, names), names, scores
+    return _LazyEngMatrix(cp, sources, ra, meta_all, names), names, scores
 
 
 def _uplift_scores_frame(names: list, name_src: list, raw_mi_map: dict, eng_mi: Any) -> pd.DataFrame:

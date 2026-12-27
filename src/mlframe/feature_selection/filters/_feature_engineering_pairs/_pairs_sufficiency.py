@@ -83,14 +83,8 @@ def _g_basis(u_win: np.ndarray) -> Any:
     return _sparse_basis(n, [np.zeros(n, dtype=np.int64), 1 + fw, 2 + fw], [np.ones(n, dtype=np.float32), ww, np.float32(1.0) - ww], 1 + HATS_1D)
 
 
-def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
-    """The three design matrices of the test as sparse matrices: the 1-D smooth of the winner, the additive smooth of the two operands and their tensor smooth (the values of ``_hats`` stacked as before, without
-    ever materialising the dense ``n x 100`` tensor)."""
-    return {"g": _g_basis(u_win), **_operand_bases(u_a, u_b)}
-
-
 def _operand_bases(u_a: np.ndarray, u_b: np.ndarray) -> dict:
-    """The additive and tensor design matrices of the two operands (the ``add`` and ``ten`` entries of :func:`_bases`)."""
+    """The additive and tensor design matrices of the two operands (the ``add`` and ``ten`` sparse matrices; values of ``_hats`` stacked, never as a dense ``n x 100`` tensor)."""
     n = u_a.size
     one = np.ones(n, dtype=np.float32)
     zero = np.zeros(n, dtype=np.int64)

@@ -134,8 +134,8 @@ def compute_boosting_leaf_features(
     n_leaf_slots = min(2**max_depth, 63)
     if X_query is None:
         # Mode A (OOF on train). Each fold's values come from that fold's own model, so the value table is built per model.
-        leaf_out = np.empty((X_train.shape[0], n_estimators), dtype=np.int32)
-        value_out = np.empty((X_train.shape[0], n_estimators), dtype=np.float64)
+        leaf_out = np.full((X_train.shape[0], n_estimators), -1, dtype=np.int32)  # -1 = no fold validated this row: no leaf
+        value_out = np.full((X_train.shape[0], n_estimators), np.nan, dtype=np.float64)
         effective_splitter = splitter if splitter is not None else KFold(n_splits=n_splits, shuffle=True, random_state=seed)
         for fold_train_idx, fold_val_idx in effective_splitter.split(X_train):
             model = _make_model()

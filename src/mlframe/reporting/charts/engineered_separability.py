@@ -213,10 +213,10 @@ def _is_continuous_target(yv: np.ndarray) -> bool:
 
 
 def _rank(v: np.ndarray) -> np.ndarray:
-    """Average-free ordinal ranks scaled to [0, 1] (ties broken by position; fine for a visual percentile)."""
-    r = np.empty(v.size, dtype=np.float64)
-    r[np.argsort(v, kind="stable")] = np.arange(v.size, dtype=np.float64)
-    return r / max(v.size - 1, 1)
+    """Ranks scaled to [0, 1], tied values sharing their average rank: the panel titles quote rank correlations of these."""
+    from scipy.stats import rankdata
+
+    return np.asarray((rankdata(v) - 1.0) / max(v.size - 1, 1))
 
 
 def _continuous_target_panel(z0: np.ndarray, z1: np.ndarray, yv: np.ndarray, f0: Any, f1: Any) -> PanelSpec:

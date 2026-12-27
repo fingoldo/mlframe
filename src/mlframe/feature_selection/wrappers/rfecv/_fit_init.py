@@ -429,7 +429,7 @@ def _hash_X_content(_n, X):
             else:
                 # blake2b reads the contiguous array buffer directly (no .tobytes() copy); bit-identical to hashing tobytes() bytes.
                 _x_hash = hashlib.blake2b(
-                    memoryview(np.ascontiguousarray(_x_arr)),  # type: ignore[arg-type]  # ndarray satisfies the buffer protocol at runtime; numpy stubs don't declare it as typing.Buffer
+                    np.ascontiguousarray(_x_arr).view(np.uint8).data,
                     digest_size=12,
                 ).hexdigest()
     else:

@@ -263,11 +263,6 @@ def kernel(cp: Any, real: Any) -> Any:
     return _MODULES_BY_REAL[_module_key(np.dtype(real).itemsize)].get(cp).get_function("nonpoly_cells")
 
 
-def _module_for(M: Any) -> Any:
-    """The compiled module for the element type of ``M`` (float32 or double)."""
-    return _MODULES_BY_REAL[_module_key(M.dtype.itemsize)]
-
-
 def _quantile_columns(cp: Any, M: Any, fractions: "list[float]") -> Any:
     """``(len(fractions), K)`` linear-interpolation quantiles of every column of the finite ``(n, K)`` matrix ``M``, from one column sort (numpy's ``quantile`` formula)."""
     n = int(M.shape[0])

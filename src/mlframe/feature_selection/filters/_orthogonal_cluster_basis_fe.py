@@ -84,7 +84,6 @@ from ._orthogonal_univariate_fe import (
 from ._orthogonal_univariate_fe._abs_corr_matrix import abs_corr_pairs, abs_corr_submatrix
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
-from mlframe.utils.numeric_floors import SD_FLOOR
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -190,21 +189,6 @@ def detect_clusters_by_correlation(
         anchor = members[0]
         out[anchor] = members
     return out
-
-def _zscore(arr: np.ndarray) -> np.ndarray:
-    """Standardise (x - mean) / std with NaN-safe fill and constant guard."""
-    # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
-    arr = np.asarray(arr, dtype=np.float64)
-    finite = np.isfinite(arr)
-    if not finite.all():
-        fill = float(np.nanmean(arr[finite])) if finite.any() else 0.0
-        arr = np.where(finite, arr, fill)
-    mu = float(arr.mean())
-    sd = float(arr.std())
-    if sd <= SD_FLOOR:
-        return np.zeros_like(arr)
-    return (arr - mu) / sd
-
 
 def _replay_linear_aggregate(X: pd.DataFrame, members: Sequence[str], stats: dict) -> np.ndarray:
     """Replay of a linear aggregator from the stored fit statistics, on the side the kernel-tuning cache picks for the row count."""

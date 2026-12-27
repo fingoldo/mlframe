@@ -83,7 +83,7 @@ def main() -> None:
             torch.cuda.synchronize()
         torch.manual_seed(999)
         fingerprints.append(rng_fingerprint())
-        model = MLPRanker(seed=7, n_estimators=3, hidden_layers=(8,), early_stopping_patience=None)
+        model = MLPRanker(random_state=7, n_estimators=3, hidden_layers=(8,), early_stopping_patience=None)
         model.fit(X, y, group_ids)
         preds.append(np.asarray(model.predict(X), dtype=np.float64))
     after_flags = precision_flags()

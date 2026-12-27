@@ -20,7 +20,7 @@ def _frame(n=40, seed=0):
 def test_predict_refuses_reordered_columns_of_equal_width():
     """Same width, columns in a different order: predict raises instead of scoring with the wrong columns (40-F22)."""
     X, y, group = _frame()
-    m = MLPRanker(n_epochs=1, random_state=0).fit(X, y, group_ids=group)
+    m = MLPRanker(n_estimators=1, random_state=0).fit(X, y, group_ids=group)
     with pytest.raises(ValueError, match="name or order"):
         m.predict(X[["b", "a", "c"]])
 
@@ -28,6 +28,6 @@ def test_predict_refuses_reordered_columns_of_equal_width():
 def test_predict_accepts_the_fitted_columns():
     """Control: the same columns in the same order are scored (40-F22)."""
     X, y, group = _frame()
-    m = MLPRanker(n_epochs=1, random_state=0).fit(X, y, group_ids=group)
+    m = MLPRanker(n_estimators=1, random_state=0).fit(X, y, group_ids=group)
     scores = m.predict(X)
     assert scores.shape == (len(X),)

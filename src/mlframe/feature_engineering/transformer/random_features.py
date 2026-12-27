@@ -186,7 +186,7 @@ def compute_rff_features(
             raise ValueError("return_state is not supported in Mode A (each fold fits its own state).")
         n = X_arr.shape[0]
         # F-contiguous for zero-copy column slices in the DataFrame builder (see _rff_project).
-        out: np.ndarray = np.zeros((n, n_features), dtype=dtype, order="F")
+        out: np.ndarray = np.full((n, n_features), np.nan, dtype=dtype, order="F")  # NaN = no fold validated this row
         for _fold_idx, (train_idx, val_idx) in enumerate(splitter.split(X_arr)):
             _state = _rff_fit_state(X_arr[train_idx], seed=seed, n_features=n_features, sigma=sigma, standardize=standardize, column_prefix=column_prefix, dtype=dtype)
             out[val_idx] = _rff_project(_state, X_arr[val_idx], use_gpu=use_gpu, gpu_threshold=gpu_threshold, batch_rows=batch_rows, release_memory_after=release_memory_after)

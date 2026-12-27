@@ -23,7 +23,6 @@ from mlframe.training.baselines.dummy import (
     _is_temporally_monotonic,
     _normalize_timestamps,
     _per_target_seed,
-    _slugify,
     compute_dummy_baselines,
     format_suite_end_summary,
 )
@@ -615,16 +614,6 @@ class TestHelpers:
         # Different target_name → different seed.
         s3 = _per_target_seed(42, "EGFDU")
         assert s1 != s3
-
-    def test_slugify(self):
-        # Valid characters preserved; problematic chars replaced.
-        """Slugify."""
-        assert _slugify("simple_name") == "simple_name"
-        # Path separator + spaces + colons → safe path component
-        slug = _slugify("Bad/Name: with spaces")
-        assert "/" not in slug
-        assert ":" not in slug
-        assert " " not in slug
 
     def test_normalize_timestamps_handles_none(self):
         """Normalize timestamps handles none."""

@@ -104,7 +104,7 @@ def _equal_population_codes(values: np.ndarray, n_bins: int) -> np.ndarray:
         return np.empty(0, dtype=np.int64)
     order = np.argsort(values, kind="stable")
     ranks = np.empty(n, dtype=np.int64)
-    ranks[order] = np.arange(n, dtype=np.int64)
+    ranks[order] = np.arange(n, dtype=np.int64)  # ordinal-rank-ok: equal-population bins need the ties split
     codes = (ranks * n_bins) // n
     np.clip(codes, 0, n_bins - 1, out=codes)
     return np.asarray(codes.astype(np.int64))

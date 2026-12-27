@@ -346,12 +346,11 @@ def pair_is_tail_concentrated(y: np.ndarray, x0: np.ndarray, x1: np.ndarray, *, 
 
 
 def _rank_transform(v):
-    """Ordinal ranks of ``v`` (argsort-of-argsort). Ties are broken by position (stable) - adequate for a
-    monotone-association proxy; a Pearson corr over these ranks is a Spearman-style rank correlation."""
-    order = np.argsort(v, kind="stable")
-    ranks = np.empty(order.shape[0], dtype=_crit_np_dtype())
-    ranks[order] = np.arange(order.shape[0], dtype=_crit_np_dtype())
-    return ranks
+    """Ranks of ``v`` with tied values sharing their average rank, so a Pearson corr over these ranks is the Spearman rank correlation. Ranking ties by position
+    would correlate a tied target (a binary one) with the order of its rows."""
+    from scipy.stats import rankdata
+
+    return np.asarray(rankdata(v) - 1.0, dtype=_crit_np_dtype())
 
 
 def pair_is_tail_concentrated_rankaware(

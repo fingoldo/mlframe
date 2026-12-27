@@ -5,6 +5,13 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ## [Unreleased]
 
+### Fixed
+
+- Tied values get the same rank in the tail-concentration check, the interaction prerank and the engineered-separability panels; position used to break the tie.
+- Boosting-leaf and random-feature out-of-fold columns are NaN (no leaf) on rows no fold validated, not uninitialised memory or zeros.
+- **Breaking:** `MLPRanker` takes `n_estimators` and `random_state` only; the `n_epochs` and `seed` aliases are removed.
+- Two places where threads could enter numba `parallel=True` kernels at once, which aborts the process on the `workqueue` threading layer: the bootstrap scorer pool and the discretisation warm-up (the warm-up now runs only on TBB).
+
 ### Behaviour change
 
 - `MRMR.fe_rejection_ledger_` lists, for each pair-screen gate, reason and step, only the 1000 rejected pairs nearest to their threshold, plus a `pair_rejections_unlisted` row with how many it left out; every pair is counted in the new `fe_pair_rejection_counts_`. Other rejections are listed in full as before. `fe_rejection_ledger_pair_rows=None` lists every pair.

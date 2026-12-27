@@ -106,7 +106,7 @@ def timing(n_folds: int = 5, repeats: int = 3):
             ex = shap.Explainer(m)
             v = np.asarray(ex(X[te]).values)  # only X_test
             if out is None:
-                out = np.empty((len(X), *v.shape[1:]), dtype=v.dtype)
+                out = np.full((len(X), *v.shape[1:]), np.nan, dtype=v.dtype)
             out[te] = v  # one fancy-index write per fold instead of a Python loop inside the timed region (16-F4)
         return cast(Any, out)
 
