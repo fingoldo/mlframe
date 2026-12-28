@@ -32,26 +32,23 @@ jobs:
     name: ${{ matrix.extra }} @ py${{ matrix.python-version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # cupy ships cuda11x wheels only through cupy 13.x on Python <=3.12; there is no cuda11x
-    # wheel for Python 3.13+/cupy 14, so those rows are expected to fail resolution -- mark them
-    # experimental so the matrix records the fact without turning the check red.
     continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         extra: ["gpu", "gpu-cuda11"]
-        include:
+        # cupy ships cuda11x wheels only through cupy 13.x on Python <=3.12, and the extra's own marker
+        # says so: on 3.13+ it installs no cupy at all, so there is nothing to resolve or import.
+        exclude:
           - extra: "gpu-cuda11"
             python-version: "3.13"
-            experimental: true
           - extra: "gpu-cuda11"
             python-version: "3.14"
-            experimental: true
+        include:
           # F7 (audits/full_audit_2026-07-21/x_cicd_dependencies.md): match this repo's own blanket
           # "every 3.14 leg is experimental" policy (cp314 wheel coverage for the heavy GPU stack
-          # is not yet reliably published) -- the cuda12x "gpu" extra was left non-experimental here
-          # while the parallel cuda11 rows above already were, an unintentional policy asymmetry.
+          # is not yet reliably published).
           - extra: "gpu"
             python-version: "3.14"
             experimental: true

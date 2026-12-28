@@ -18,7 +18,7 @@ def test_oof_r2_fails_loudly_when_a_recipe_cannot_be_applied(monkeypatch):
     from mlframe.feature_selection._benchmarks.fs_quality import qual23_pure_form_resid_corr as q
     from mlframe.feature_selection.filters import engineered_recipes
 
-    def boom(recipe, X):
+    def boom(recipe, X, **_kwargs):
         """Always fail."""
         raise ValueError("bad recipe")
 

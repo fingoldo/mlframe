@@ -57,7 +57,7 @@ def test_split_comparison_uses_each_entry_chart_prefix(tmp_path, monkeypatch):
 
     seen = []
 
-    def spy(*, entry, target_type, plot_outputs, base_path, metrics_dict, model_name):
+    def spy(*, entry, target_type, plot_outputs, base_path, metrics_dict, model_name, **_kwargs):
         """Record the base path and model name each split-comparison chart is rendered with."""
         seen.append((base_path, model_name))
         return True

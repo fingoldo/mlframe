@@ -18,10 +18,10 @@ def test_status_only_replay_does_not_generate(monkeypatch):
     calls = []
     real = generator.generate
 
-    def counting(spec):
+    def counting(spec, **_kwargs):
         """Record one generate() call, then delegate to the real generator."""
         calls.append(1)
-        return real(spec)
+        return real(spec, **_kwargs)
 
     monkeypatch.setattr(generator, "generate", counting)
     name = _any_scenario()
@@ -37,7 +37,7 @@ def test_status_only_replay_does_not_generate(monkeypatch):
 def test_replay_report_does_not_generate_any_bed(monkeypatch):
     """replay_report over a results file generates nothing and still names every scenario it saw."""
     calls = []
-    monkeypatch.setattr(generator, "generate", lambda spec: calls.append(1))
+    monkeypatch.setattr(generator, "generate", lambda spec, **_kwargs: calls.append(1))
     name = _any_scenario()
     lines = replay_report([{"scenario": name, "dataset_seed": 0, "spec_hash": None}])
     assert calls == []

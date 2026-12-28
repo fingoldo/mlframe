@@ -24,7 +24,6 @@ def test_unwritable_lock_root_falls_back_to_the_private_directory(monkeypatch, t
         return real_makedirs(path, *args, **kwargs)
 
     monkeypatch.setattr(hf_provider.os, "makedirs", _refuse_lock_dir)
-    monkeypatch.setattr(hf_provider, "private_temp_dir", None, raising=False)
     lock = hf_provider._hf_cache_lock_path("org/model", None)
     assert os.path.dirname(lock) != tempfile.gettempdir()
     assert "mlframe-hf-locks" in os.path.dirname(lock)

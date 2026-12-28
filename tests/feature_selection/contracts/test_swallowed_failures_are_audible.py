@@ -22,7 +22,9 @@ import pathlib
 import numpy as np
 import pytest
 
-SRC = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection" / "filters"
+from py_ci_shared._core import walk
+
+SRC = pathlib.Path(__file__).resolve().parents[3] / "src" / "mlframe" / "feature_selection" / "filters"
 
 SITES = {
     "_mrmr_fit_impl/_friend_graph_and_redundancy/_group1.py": "mrmr_readd_significance_probe_failed",
@@ -48,7 +50,7 @@ def _probe_with_failing_estimator(idx: int) -> bool:
 
 def _handlers(path: pathlib.Path) -> list:
     """Every `except` clause in the module, as AST nodes."""
-    return [n for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ExceptHandler)]  # one-parse-ok: one module named by the test
+    return [n for n in walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ExceptHandler)]  # one-parse-ok: one module named by the test
 
 
 def _emits(path: pathlib.Path, phrase: str) -> bool:
@@ -66,12 +68,12 @@ def _literals(path: pathlib.Path) -> set:
     Not a substring search over the raw text: that matches a phrase sitting in a COMMENT just as happily as one in an emitted message, so "this warning is produced"
     and "this warning is described in a note above the handler" become indistinguishable -- and several of these sites carry exactly such a note.
     """
-    return {n.value for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}  # one-parse-ok: one module named by the test
+    return {n.value for n in walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}  # one-parse-ok: one module named by the test
 
 
 def _logs_at(handler: ast.ExceptHandler, names: set) -> bool:
     """True when the handler body calls one of `names` (a logging call at or above warning)."""
-    for node in ast.walk(handler):
+    for node in walk(handler):
         if not isinstance(node, ast.Call):
             continue
         fn = node.func
@@ -121,7 +123,7 @@ class TestThePermissiveReAddIsAudible:
     def test_the_handler_warns(self):
         """It returns True -- re-adding an untested column -- so the caller has to be able to see it."""
         path = SRC / "_mrmr_fit_impl" / "_friend_graph_and_redundancy" / "_group1.py"
-        returning_true = [h for h in _handlers(path) if any(isinstance(n, ast.Return) and isinstance(n.value, ast.Constant) and n.value.value is True for n in ast.walk(h))]
+        returning_true = [h for h in _handlers(path) if any(isinstance(n, ast.Return) and isinstance(n.value, ast.Constant) and n.value.value is True for n in walk(h))]
         assert returning_true, "the permissive re-add handler was not found; this test needs updating"
         assert all(_logs_at(h, {"warning", "error", "log_throttle"}) for h in returning_true)
 
@@ -150,7 +152,7 @@ class TestTheBlanketExclusionIsGone:
         bulk_updates = [
             node
             for h in handlers
-            for node in ast.walk(h)
+            for node in walk(h)
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == "update"
@@ -205,7 +207,7 @@ class TestAMislabelledBasisIsAnnounced:
 
     def test_the_route_fallback_warns(self):
         """A per-column event, so there is no spam risk in warning."""
-        handlers = [h for h in _handlers(self.PATH) if any(isinstance(n, ast.Return) and getattr(n.value, "value", None) == "hermite" for n in ast.walk(h))]
+        handlers = [h for h in _handlers(self.PATH) if any(isinstance(n, ast.Return) and getattr(n.value, "value", None) == "hermite" for n in walk(h))]
         assert handlers, "the basis-routing fallback was not found; this test needs updating"
         assert all(_logs_at(h, {"warning", "error"}) for h in handlers)
 

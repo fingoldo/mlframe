@@ -17,20 +17,21 @@ at least one reference. Misses are flagged.
 
 from __future__ import annotations
 
+import ast
 import collections
 import re
 from pathlib import Path
 
 import pytest
 
-import mlframe
-from py_ci_shared.meta_test_utils import (
-    consumer_corpus,
-    public_top_level_symbols,
-    strip_lineno,
-)
+from py_ci_shared._core.perfile import FileCheck, checked_per_file, run_check
+from py_ci_shared._core.scan import ParsedFile, ScanResult
+from py_ci_shared.meta_test_utils import NOT_PRODUCTION, strip_lineno
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
+
+MLFRAME_DIR = PACKAGE_DIR
 
 # Only police modules under these sub-packages — they're the *internal* pipeline where helpers should be consumed by other production modules. The top-level
 # ``mlframe/`` directory and other folders contain public-API modules that users import directly from notebooks.
@@ -83,7 +84,7 @@ _USER_DEFERRED_DEAD_HELPERS: set[str] = {
 def _python_files() -> list[Path]:
     """Returns ``out`` (after 2 setup steps)."""
     out: list[Path] = []
-    for py in MLFRAME_DIR.rglob("*.py"):
+    for py in repo_files(MLFRAME_DIR):
         if any(frag in py.parts for frag in _SKIP_PATH_FRAGMENTS):
             continue
         # Only in-scope sub-packages.
@@ -96,9 +97,6 @@ def _python_files() -> list[Path]:
             continue
         out.append(py)
     return out
-
-
-# Symbol enumeration / corpus assembly / lineno-strip moved to ``py_ci_shared.meta_test_utils`` so the same logic is shared with pyutilz's own meta-test suite.
 
 
 def _reexport_set(init_path: Path) -> set[str]:
@@ -128,28 +126,52 @@ def _reexport_set(init_path: Path) -> set[str]:
     return out
 
 
+def _names_check() -> FileCheck:
+    """Per file: how often each name occurs in production code, and the public top-level definitions of the policed modules."""
+    policed = set(_python_files())
+    counts: collections.Counter[str] = collections.Counter()
+    symbols: dict[Path, list[tuple[str, int]]] = {}
+
+    def visit(parsed: ParsedFile) -> None:
+        """Count the names of one module and note what it defines."""
+        counts.update(re.findall(r"[A-Za-z_]\w*", parsed.source))
+        if parsed.path in policed:
+            symbols[parsed.path] = [
+                (node.name, node.lineno)
+                for node in parsed.tree.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not node.name.startswith("_")
+            ]
+
+    def finish(scan: ScanResult) -> tuple[dict[Path, list[tuple[str, int]]], collections.Counter[str]]:
+        """The definitions by module, and the counts."""
+        scan.check_unparsed()
+        return symbols, counts
+
+    corpus = [path for path in repo_files(MLFRAME_DIR) if not NOT_PRODUCTION.intersection(path.relative_to(MLFRAME_DIR).parts)]
+    return FileCheck(corpus, visit, finish, min_files=1000)
+
+
+@checked_per_file(_names_check)
+def _scan_names() -> tuple[dict[Path, list[tuple[str, int]]], collections.Counter[str]]:
+    """Run the scan by itself."""
+    found: tuple[dict[Path, list[tuple[str, int]]], collections.Counter[str]] = run_check(_names_check())
+    return found
+
+
+_names = gates.add(_scan_names)
+
+
 def test_no_dead_public_helpers():
     """No dead public helpers."""
-    init_paths = list(MLFRAME_DIR.rglob("__init__.py"))
+    init_paths = list(repo_files(MLFRAME_DIR, "__init__.py"))
     reexports: set[str] = set()
     for init in init_paths:
         reexports.update(_reexport_set(init))
 
-    files = _python_files()
-    assert files, "no production .py files found — package layout broken?"
-
     dead: list[str] = []
     total = 0
-    corpus = consumer_corpus(MLFRAME_DIR)
-
-    # Tokenise once, lookup per symbol. Replaces an O(N_symbols * len(corpus)) regex sweep -- previously took ~60s and tripped pytest's per-test timeout on Windows.
-    # Identifier grammar matches Python's: a leading letter or underscore followed by word chars. ``\bname\b`` boundaries are subsumed.
-    token_counts = collections.Counter(re.findall(r"[A-Za-z_]\w*", corpus))
-
-    for path in files:
-        symbols = public_top_level_symbols(path)
-        if not symbols:
-            continue
+    definitions, token_counts = _names()
+    for path, symbols in definitions.items():
         for name, lineno in symbols:
             total += 1
             if name in _PUBLIC_API_WHITELIST or name in reexports:

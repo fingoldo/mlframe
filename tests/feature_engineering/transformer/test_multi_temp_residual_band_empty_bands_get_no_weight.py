@@ -6,7 +6,7 @@ import mlframe.feature_engineering.transformer.multi_temp_residual_band as mod
 
 def test_constant_baseline_on_binary_target_gives_empty_bands_zero_weight(monkeypatch):
     """A constant 0.5 baseline makes every |residual| equal, so only the first band holds rows; the others used to share the weight through their placeholder centroid."""
-    monkeypatch.setattr(mod, "_fit_baseline_predict", lambda Xt, y, **kw: np.full(len(y), 0.5, dtype=np.float32))
+    monkeypatch.setattr(mod, "_fit_baseline_predict", lambda Xt, y, *_args, **kw: np.full(len(y), 0.5, dtype=np.float32))
     rng = np.random.default_rng(0)
     X = rng.standard_normal((200, 3)).astype(np.float32)
     y = (rng.random(200) > 0.5).astype(np.float32)

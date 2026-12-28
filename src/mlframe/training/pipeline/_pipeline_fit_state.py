@@ -12,6 +12,7 @@ import pandas as pd
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.validation import check_is_fitted
 from sklearn.pipeline import Pipeline
+from mlframe.utils.call_signature import callable_accepts_param
 from mlframe.utils.log_throttle import log_throttle
 
 try:
@@ -223,17 +224,6 @@ def _check_row_preserving(out, held) -> None:
         _raise_pre_pipeline_rowcount_change(held_n, out_n)
 
 
-def _accepts_kwarg(fn, name: str) -> bool:
-    """True when ``fn``'s signature names ``name`` or takes ``**kwargs``; an uninspectable callable is assumed to accept it."""
-    import inspect
-
-    try:
-        params = inspect.signature(fn).parameters
-    except (TypeError, ValueError):  # best-effort: an uninspectable callable is assumed to accept the keyword, as the docstring states
-        return True
-    return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
-
-
 def _fit_with_optional_kwargs(_fn, _arg, _target_arg, *, groups, sample_weight, wants_sw, sw_kwarg):
     """Invoke fit/fit_transform with ``groups`` / ``sample_weight`` when supported.
 
@@ -254,7 +244,7 @@ def _fit_with_optional_kwargs(_fn, _arg, _target_arg, *, groups, sample_weight, 
         return _fn(_arg, _target_arg)
     # Pass only the kwargs the selector's signature accepts. A TypeError raised INSIDE the fit used to be read as "kwarg not
     # supported" and the fit re-ran silently without groups / sample_weight (audit 40-F12).
-    _accepted = {k: v for k, v in _kwargs.items() if _accepts_kwarg(_fn, k)}
+    _accepted = {k: v for k, v in _kwargs.items() if callable_accepts_param(_fn, k)}
     try:
         return _fn(_arg, _target_arg, **_accepted)
     except ValueError as _exc:

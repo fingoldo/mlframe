@@ -112,7 +112,7 @@ def _fit_with_recipes(X_sub: pd.DataFrame, y_sub: np.ndarray, **kwargs):
     return out, recipes
 
 
-def _fake_apply_recipe(recipe, X):
+def _fake_apply_recipe(recipe, X, **_kwargs):
     """The replay of the two recipes above on any frame."""
     if recipe.kind == "sq":
         return np.asarray(X["x0"], dtype=np.float64) ** 2
@@ -157,7 +157,7 @@ def test_codes_are_replayed_now_and_keep_their_dtype(monkeypatch):
     """A recipe whose replay is integer codes is not made a float lazy column: it is replayed at once, in its own dtype."""
     from mlframe.feature_selection.filters import engineered_recipes
 
-    monkeypatch.setattr(engineered_recipes, "apply_recipe", lambda recipe, X: (np.asarray(X["k"]) % 3).astype(np.int16))
+    monkeypatch.setattr(engineered_recipes, "apply_recipe", lambda recipe, X, **_kwargs: (np.asarray(X["k"]) % 3).astype(np.int16))
 
     def family(X_sub, y_sub, **kwargs):
         """A family that emits one code column."""
@@ -174,7 +174,7 @@ def test_a_recipe_that_cannot_be_replayed_falls_back_to_the_full_data_decision(m
     """The first rows are replayed at the decision: a failing recipe sends the family to the full-data decision, as the eager replay did."""
     from mlframe.feature_selection.filters import engineered_recipes
 
-    def broken(recipe, X):
+    def broken(recipe, X, **_kwargs):
         """A replay that fails."""
         raise RuntimeError("cannot replay")
 
@@ -198,11 +198,11 @@ def _chain(monkeypatch, seam):
     """A frame with two lazy winners and a replay for a third recipe that reads one of them."""
     from mlframe.feature_selection.filters import engineered_recipes
 
-    def replay(recipe, X):
+    def replay(recipe, X, **_kwargs):
         """The two closed forms of the fixture and ``dep = sq(x0) + 1``."""
         if recipe.kind == "dep":
             return np.asarray(X["sq(x0)"], dtype=np.float64) + 1.0
-        return _fake_apply_recipe(recipe, X)
+        return _fake_apply_recipe(recipe, X, **_kwargs)
 
     monkeypatch.setattr(engineered_recipes, "apply_recipe", replay)
     monkeypatch.setenv("MLFRAME_FE_LAZY_REPLAY_MIN_ROWS", "1000")

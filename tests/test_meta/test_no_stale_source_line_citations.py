@@ -19,11 +19,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import mlframe
+import pytest
 
-from tests.test_meta._shared_ast_cache import source_text
+from tests.test_meta._gates_pass import pass_scan, text_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
+
+MLFRAME_DIR = PACKAGE_DIR
 
 _EXEMPT_PATH_FRAGMENTS = ("__pycache__", "tests", "legacy", "profiling", "explore")
 
@@ -33,33 +36,32 @@ _CITATION = re.compile(r"(?P<file>[A-Za-z_][\w.]*\.py):(?P<line>\d+)")
 _EMITTER = re.compile(r"\b(?:logger|logging|_module_logger|log)\s*\.\s*(?:debug|info|warning|error|exception|critical)\s*\(")
 
 
-def _build_offending_list() -> list[str]:
-    """``["relpath:lineno -> cited file:line (actual line N)", ...]`` for every self-citation that is wrong."""
+def _files() -> list[Path]:
+    """The library modules this gate scans."""
+    return [py for py in repo_files(MLFRAME_DIR) if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+
+
+def _wrong_citations(py: Path) -> list[str]:
+    """``["relpath:lineno cites 'file:line' ...", ...]`` for every self-citation of one file that is wrong."""
     out: list[str] = []
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
+    rel = py.relative_to(MLFRAME_DIR).as_posix()
+    for lineno, line in enumerate(text_of(py).splitlines(), start=1):
+        if not _EMITTER.search(line):
             continue
-        text = source_text(py)
-        if text is None:
-            continue
-        rel = py.relative_to(MLFRAME_DIR).as_posix()
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            if not _EMITTER.search(line):
-                continue
-            for m in _CITATION.finditer(line):
-                # Only a citation of THIS file is self-referential; pointing at another module is a
-                # (still fragile, but different) cross-reference this gate deliberately leaves alone.
-                if m.group("file") != py.name:
-                    continue
-                cited = int(m.group("line"))
-                if cited != lineno:
-                    out.append(f"{rel}:{lineno} cites '{m.group(0)}' but is itself on line {lineno}")
+        for m in _CITATION.finditer(line):
+            # Only a citation of THIS file is self-referential; pointing at another module is a
+            # (still fragile, but different) cross-reference this gate deliberately leaves alone.
+            if m.group("file") == py.name and int(m.group("line")) != lineno:
+                out.append(f"{rel}:{lineno} cites '{m.group(0)}' but is itself on line {lineno}")
     return out
+
+
+_SCAN = pass_scan(_files, _wrong_citations)
 
 
 def test_no_log_message_cites_a_stale_source_line():
     """No logging call embeds a ``<own-file>:<line>`` citation that disagrees with its own position."""
-    offenders = _build_offending_list()
+    offenders = [line for found in _SCAN.results().values() for line in found]
     assert not offenders, (
         f"{len(offenders)} logging call(s) embed a stale self-referential source-line citation. "
         "The cited line drifts on every edit above it and logging already records the true location. "

@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._repo_files import repo_files
 
 ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection"
 BASELINE = Path(__file__).resolve().parent / "data" / "float64_baseline.json"
@@ -39,7 +40,7 @@ def _current_counts() -> dict[str, int]:
     base = ROOT.parent
     out: dict[str, int] = {}
     scanned = 0
-    for path in sorted(ROOT.rglob("*.py")):
+    for path in repo_files(ROOT):
         rel = path.relative_to(base).as_posix()
         scanned += 1
         if "_benchmarks" in rel or "/tests/" in rel:

@@ -24,12 +24,13 @@ if os.environ.get("MLFRAME_META_ONLY") == "1":
     except ImportError:
         pass
 
-try:  # the suite's default Hypothesis profile is chosen here, not as a side effect of importing mlframe.testing.parametric
-    from mlframe.testing.parametric import load_selected_profile as _load_selected_hypothesis_profile
+if os.environ.get("MLFRAME_META_ONLY") != "1":  # the meta-tests read source: no property is tested there, and the import brings polars and numba
+    try:  # the suite's default Hypothesis profile is chosen here, not as a side effect of importing mlframe.testing.parametric
+        from mlframe.testing.parametric import load_selected_profile as _load_selected_hypothesis_profile
 
-    _load_selected_hypothesis_profile()
-except ImportError:  # hypothesis is optional
-    pass
+        _load_selected_hypothesis_profile()
+    except ImportError:  # hypothesis is optional
+        pass
 
 # Best-effort silence for native-stderr chatter from Intel OpenMP. BLAS xerbla output ("** On entry to DLASCLS parameter number 4 had an illegal value") is
 # printed from C via stderr and bypasses OPENBLAS_VERBOSE / MKL_VERBOSE flags;
@@ -88,10 +89,9 @@ if not (os.environ.get("CUDA_PATH") or os.environ.get("CUDA_HOME")):
 
     _cuda_candidates = [
         # Windows installer default
-        r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA",
+        os.path.join(os.environ.get("ProgramFiles", ""), "NVIDIA GPU Computing Toolkit", "CUDA"),
         # Common operator-relocated install drives (matches the testbed's ``D:\CUDA\v12.9`` layout)
-        r"D:\CUDA",
-        r"E:\CUDA",
+        *(f"{_drive}:{os.sep}CUDA" for _drive in "DE"),
         # POSIX standard locations
         "/usr/local/cuda",
         "/opt/cuda",
@@ -134,6 +134,12 @@ from tests._module_state_reset import _reset_module_state
 # background thread (started when ``plot=True`` reaches a ``plot_wrapper``) reads that file every 1 second; if a sibling worker holds the write lock the read
 # raises ``PermissionError`` and the unhandled-thread-exception warning surfaces in the test summary.
 #
+def _not_loaded_in_a_meta_run(package: str) -> bool:
+    """Whether this run is the static meta-tests only and nothing imported *package*: a fixture then has nothing to guard, and must not load it itself
+    (torch alone is about 490 MB)."""
+    return os.environ.get("MLFRAME_META_ONLY") == "1" and package not in sys.modules
+
+
 # Surgical autouse fixture that monkeypatches ``catboost.core._get_train_dir`` to default to a per-worker tmp directory when the caller didn't pass ``train_dir``
 # explicitly. Worker isolation = no shared file = no race. No made-up env vars (``CATBOOST_NO_WIDGET`` does not exist in CatBoost), no touching prod source.
 #
@@ -143,6 +149,8 @@ from tests._module_state_reset import _reset_module_state
 @pytest.fixture(autouse=True)
 def _catboost_per_worker_train_dir(tmp_path, monkeypatch):
     """Redirect CatBoost's default ``train_dir`` to a per-test tmp dir so parallel workers don't race on one file."""
+    if _not_loaded_in_a_meta_run("catboost"):
+        return
     try:
         from catboost import core as _cb_core
     except ImportError:
@@ -162,7 +170,8 @@ def _catboost_per_worker_train_dir(tmp_path, monkeypatch):
 
 # Auto-register synthetic-data fixtures from tests.training.synthetic so they're discoverable from tests outside tests/training (cross-package fixture sharing
 # without per-test from-imports). Plugins listed here are loaded at conftest import time.
-pytest_plugins = ["tests.training.synthetic"]
+# The meta-tests read source and use none of them.
+pytest_plugins = [] if os.environ.get("MLFRAME_META_ONLY") == "1" else ["tests.training.synthetic"]
 
 try:
     import psutil
@@ -363,6 +372,9 @@ def _reset_kernel_tuning_singleton():
     """``KernelTuningCache.load_or_create()`` returns a process singleton that binds its cache dir at first construction, so a per-test ``PYUTILZ_KERNEL_CACHE_DIR``
     override (or the session-default isolation set at the top of this file) is otherwise ignored once any earlier test has constructed it. Reset the module
     singleton around each test so the isolated dir actually takes effect and cache-dependent dispatch tests see a clean per-host cache."""
+    if _not_loaded_in_a_meta_run("pyutilz"):
+        yield
+        return
     try:
         from pyutilz.performance.kernel_tuning import cache as _ktc
     except Exception:
@@ -402,6 +414,9 @@ def _snapshot_restore_default_tuning_cache():
     (e.g. ``test_gen_default_tuning.py``) was permanently overwriting that production default for every OTHER test sharing the same xdist worker for the rest of the
     process's life -- a genuine "never rebind a module singleton without snapshot/restore" test-pollution bug (this session's own standing rule), not a timing
     flake. Save/restore (not reset-to-None) so tests that don't touch it see no change, and the ambient production default is preserved for everyone else."""
+    if _not_loaded_in_a_meta_run("pyutilz"):
+        yield
+        return
     try:
         from pyutilz.performance.kernel_tuning import cache as _ktc_cache
     except Exception:
@@ -424,10 +439,16 @@ def _isolate_reporting_render_overrides(monkeypatch):
     instead of ``<name>.png``. Which test leaks depends on the shard's order, so it showed up only on the macOS shards - three INV-6 chart tests failed there while
     passing everywhere else.
     """
-    from mlframe.reporting.renderers.save import set_format_subfolders, set_inline_display_mode
-    from mlframe.reporting.renderers import save as _save
-
     monkeypatch.delenv("MLFRAME_PLOT_FORMAT_SUBFOLDERS", raising=False)
+    _save = sys.modules.get("mlframe.reporting.renderers.save")
+    if _save is None:  # nothing imported it yet, so there is nothing to clear; importing it here would load plotly and matplotlib for every test
+        yield
+        _save = sys.modules.get("mlframe.reporting.renderers.save")
+        if _save is not None:
+            _save.set_format_subfolders(None)
+            _save.set_inline_display_mode(None)
+        return
+    set_format_subfolders, set_inline_display_mode = _save.set_format_subfolders, _save.set_inline_display_mode
     prior_sub = getattr(_save._SUBFOLDER_OVERRIDE, "value", _save._UNSET)
     prior_inline = getattr(_save._INLINE_OVERRIDE, "value", _save._UNSET)
     set_format_subfolders(None)
@@ -439,6 +460,9 @@ def _isolate_reporting_render_overrides(monkeypatch):
 @pytest.fixture(autouse=True)
 def _reset_log_throttle_counts():
     """Start every test with empty per-call-site log throttle counts, so a test's caplog assertion never meets a site silenced by an earlier test."""
+    if _not_loaded_in_a_meta_run("mlframe"):
+        yield
+        return
     from mlframe.utils.log_throttle import reset_throttle_counts
 
     reset_throttle_counts()
@@ -731,7 +755,7 @@ def pytest_collection_modifyitems(config, items):
     _gpu_host = shutil.which("nvidia-smi") is not None
     _gpu_group = pytest.mark.xdist_group(name="gpu")
     for item in items:
-        _node = item.nodeid.replace("\\", "/")
+        _node = item.nodeid.partition("::")[0].replace("\\", "/")  # the file alone: a parameter that names a source path is no GPU test
         if "gpu" in item.keywords or "feature_selection/gpu/" in _node or (_gpu_host and any(d in _node for d in _implicit_gpu_dirs)):
             item.add_marker(_gpu_group)
 
@@ -768,6 +792,8 @@ def fast_mode() -> bool:
 # block and running the suite with ``--randomly-seed=large`` values; if no ``ValueError: Seed must be between 0 and 2**32 - 1`` cascades, the upstream fix has
 # landed).
 try:
+    if os.environ.get("MLFRAME_META_ONLY") == "1":
+        raise ModuleNotFoundError("not needed: a run of the meta-tests has no registered seeder, and thinc imports torch and cupy")
     import thinc.util as _thinc_util
 
     _thinc_original_fix = _thinc_util.fix_random_seed
@@ -827,6 +853,8 @@ except (OSError, RuntimeError) as exc:  # pragma: no cover
 # first, not GPU/CUDA contention (an earlier hypothesis this session, ruled out: the crash reproduces at LOW machine load and is deterministic per pyarrow
 # version, not load-dependent).
 try:
+    if os.environ.get("MLFRAME_META_ONLY") == "1":
+        raise ImportError("not needed: the meta-tests draw no progress bars")
     import pyutilz.system as _pus
 
     # Inner module holds the LIVE definition; pyutilz.system re-exports via ``from .system import *`` so the two names are separate bindings to the same function
@@ -894,10 +922,17 @@ def _reset_global_rng_state(request):
         yield
         return
     import random as _random
-    import numpy as _np
 
     _random.seed(0)
+    if _not_loaded_in_a_meta_run("numpy"):
+        yield
+        return
+    import numpy as _np
+
     _np.random.seed(0)
+    if _not_loaded_in_a_meta_run("torch"):
+        yield
+        return
     try:
         import torch as _torch
 
@@ -1021,6 +1056,8 @@ def _neutralize_colorama_init() -> None:
         """Replace ``colorama.init``; leaves the standard streams alone."""
 
     colorama.init = _initialise.init = _no_init
+    if _not_loaded_in_a_meta_run("numba"):
+        return
     try:
         import numba.core.errors as _numba_errors
     except ImportError:
@@ -1087,6 +1124,9 @@ def suppress_convergence_warnings(request):
 
     Unmarked tests leave the warnings visible in the pytest warnings summary, so a model that stops converging shows up instead of being filtered away.
     """
+    if _not_loaded_in_a_meta_run("sklearn"):
+        yield
+        return
     from sklearn.exceptions import ConvergenceWarning
 
     if request.node.get_closest_marker("tolerates_convergence_warning") is None:
@@ -1154,6 +1194,9 @@ def _restore_reloaded_mlframe_modules():
 @pytest.fixture(scope="session", autouse=True)
 def _clear_stale_numba_caches():
     """Clear the numba disk caches of the FE filters whose callee in another file changed since the last session (numba only tracks a function's own file)."""
+    if _not_loaded_in_a_meta_run("numba"):
+        yield
+        return
     from pathlib import Path
 
     import mlframe

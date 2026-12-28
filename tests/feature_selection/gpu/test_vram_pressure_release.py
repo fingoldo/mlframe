@@ -102,7 +102,7 @@ def test_resident_cache_evicts_the_coldest_first_and_reports_the_bytes(monkeypat
     """The resident-operand cache drops its coldest entries until the wanted bytes are met and keeps the hot ones."""
     R._FE_RESIDENT_OPERANDS.clear()
     R._RESIDENT_BYTES[0] = 0
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: True)
     monkeypatch.setattr(R, "_resident_bytes_budget", lambda _cp: 10**10)
     mine = [np.full(250_000, float(i)) for i in range(5)]  # 2 MB each
     for i, a in enumerate(mine):

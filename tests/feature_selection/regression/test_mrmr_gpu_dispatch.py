@@ -52,7 +52,7 @@ def test_regression_mi_direct_internal_gate_honours_disable_gpu(monkeypatch):
 
     gpu_calls: list = []
 
-    def _gpu_spy(**kwargs):
+    def _gpu_spy(*_args, **kwargs):
         """Record any routing into the GPU entry point."""
         gpu_calls.append(kwargs)
         return (0.0, 1.0)

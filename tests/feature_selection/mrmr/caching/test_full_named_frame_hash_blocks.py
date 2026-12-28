@@ -101,10 +101,10 @@ def test_strided_columns_are_digested_from_one_scan_of_their_matrix(monkeypatch)
     scans, alone = [], []
     real_matrix, real_digest = fcs.scan_matrix, fp._scan_digest
 
-    def _matrix(M, *rest):
+    def _matrix(M, *rest, **_kwargs):
         """Record the scanned matrix."""
         scans.append(M.shape)
-        return real_matrix(M, *rest)
+        return real_matrix(M, *rest, **_kwargs)
 
     def _alone(values):
         """Record a column scanned on its own."""

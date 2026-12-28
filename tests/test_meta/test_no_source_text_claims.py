@@ -24,8 +24,9 @@ from py_ci_shared._core.perfile import checked_per_file, run_check
 import pytest
 
 from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 _BASELINE_PATH = Path(__file__).resolve().parent / "_source_text_baseline.json"
@@ -37,7 +38,7 @@ _ALLOWLIST: dict[str, str] = {}
 
 def _claim_files() -> list[Path]:
     """Every test module the source-text claim gate reads."""
-    return sorted(p for p in _TESTS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
+    return sorted(p for p in repo_files(_TESTS_DIR) if "__pycache__" not in p.parts)
 
 
 def _source_text_claims_check():

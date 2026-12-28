@@ -7,18 +7,18 @@ RMSE. A bare ``sorted(..., key=...)``, ``.sort(key=...)`` or ``np.lexsort`` bypa
 
 from __future__ import annotations
 
+from tests.test_meta._repo_files import PACKAGE_DIR
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
 from pathlib import Path
 
-import mlframe
 import pytest
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
-_TRAINING = Path(mlframe.__file__).resolve().parent / "training"
+_TRAINING = PACKAGE_DIR / "training"
 
 # (file, enclosing function) -> why the sort does not rank specs.
 ALLOWED = {

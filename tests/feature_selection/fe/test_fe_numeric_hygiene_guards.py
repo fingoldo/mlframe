@@ -258,7 +258,7 @@ class TestApplyOrthPairCrossScrub:
         import mlframe.feature_selection.filters.engineered_recipes._orth_basis_recipes as _obr
         from mlframe.feature_selection.filters.engineered_recipes._recipe_core import EngineeredRecipe
 
-        def _fake_eval(vals, basis, degree, *, pre_transform="raw", preprocess_params=None):
+        def _fake_eval(vals, basis, degree, *, pre_transform="raw", preprocess_params=None, **_kwargs):
             """Fake eval."""
             return np.full(len(np.asarray(vals)), 1e200)
 
@@ -460,7 +460,7 @@ class TestTripletQuadrupletBasisProductScrub:
             _apply_orth_triplet_cross,
         )
 
-        def _fake_eval(vals, basis, degree, *, pre_transform="raw", preprocess_params=None):
+        def _fake_eval(vals, basis, degree, *, pre_transform="raw", preprocess_params=None, **_kwargs):
             """Fake eval."""
             return np.full(len(np.asarray(vals)), 1e200)
 
@@ -517,7 +517,7 @@ class TestTripletQuadrupletBasisProductScrub:
             _apply_orth_quadruplet_cross,
         )
 
-        def _fake_eval(vals, basis, degree, *, pre_transform="raw", preprocess_params=None):
+        def _fake_eval(vals, basis, degree, *, pre_transform="raw", preprocess_params=None, **_kwargs):
             """Fake eval."""
             return np.full(len(np.asarray(vals)), 1e200)
 

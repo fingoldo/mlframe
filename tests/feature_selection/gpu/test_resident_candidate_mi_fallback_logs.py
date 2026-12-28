@@ -59,8 +59,8 @@ def test_gate_grid_mi_resident_logs_the_host_fallback(fake_cupy, caplog):
 def test_best_existing_op_mi_resident_logs_a_missing_vram_cushion(fake_cupy, monkeypatch, caplog):
     """Declining the candidate block for lack of VRAM headroom is logged, not silent."""
     arrs, y = _arrs()
-    monkeypatch.setattr(_fe_resident_operands, "resident_operand", lambda a, key, dtype=None: np.asarray(a))
-    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes: False)
+    monkeypatch.setattr(_fe_resident_operands, "resident_operand", lambda a, key, dtype=None, **_kwargs: np.asarray(a))
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: False)
     monkeypatch.setattr(_hermite_fe_mi, "relaxed_candidate_dtype", lambda cp: np.float32)
     monkeypatch.setattr(rcm, "crit_float_dtype", lambda: np.float32)
     with caplog.at_level(logging.WARNING, logger=rcm.logger.name):

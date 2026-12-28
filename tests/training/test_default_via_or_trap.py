@@ -108,7 +108,7 @@ def test_recurrent_rerun_empty_rebuild_not_silently_swapped(monkeypatch, caplog)
 
     def run(result):
         """Apply the recurrent rerun with ``score_ensemble`` stubbed to return ``result``."""
-        monkeypatch.setattr(ensembling, "score_ensemble", lambda models_and_predictions, **kwargs: result)
+        monkeypatch.setattr(ensembling, "score_ensemble", lambda models_and_predictions, *_args, **kwargs: result)
         return _apply_recurrent_to_ensemble(ctx=ctx, ensemble_dict=prior, target_type="reg", target_name="t", target_values=target_values)
 
     with caplog.at_level(logging.WARNING, logger="mlframe.training.core._phase_recurrent"):

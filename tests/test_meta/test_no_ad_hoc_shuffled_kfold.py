@@ -8,16 +8,16 @@ auto-chain admission came to score specs on the per-group memorisation and look-
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
-import mlframe
 import pytest
+from py_ci_shared._core import nodes_of
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-_PKG = Path(mlframe.__file__).resolve().parent
+_PKG = PACKAGE_DIR
 _SCOPE = ("training/composite/discovery", "training/composite/ensemble", "training/core/_phase_composite_post_xt_ensemble")
 _FACTORY = "training/composite/discovery/_splitter.py"
 _SHUFFLED = {"KFold", "StratifiedKFold", "RepeatedKFold", "ShuffleSplit"}
@@ -26,9 +26,7 @@ _SHUFFLED = {"KFold", "StratifiedKFold", "RepeatedKFold", "ShuffleSplit"}
 def _shuffled_constructions(tree: ast.Module) -> list[int]:
     """Line numbers of ``KFold(..., shuffle=True)``-style constructions (ShuffleSplit shuffles by definition)."""
     lines = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         name = getattr(node.func, "attr", getattr(node.func, "id", None))
         if name not in _SHUFFLED:
             continue
@@ -40,7 +38,7 @@ def _shuffled_constructions(tree: ast.Module) -> list[int]:
 
 def _files() -> list:
     """The files this check reads."""
-    return [path for rel in _SCOPE for path in sorted((_PKG / rel).rglob("*.py")) if "_benchmarks" not in path.parts]
+    return [path for rel in _SCOPE for path in repo_files(_PKG / rel) if "_benchmarks" not in path.parts]
 
 
 def _constructions_in_file(path):

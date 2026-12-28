@@ -44,7 +44,7 @@ def test_redundancy_gate_host_redo_reseeds_the_permutation_generator(monkeypatch
     raw = {_Dev.names[0]: {"group_col": "g", "agg_col": "a", "stat": "mean"}}
     seen: list = []
 
-    def fake_build(cands, raw_, X_, src_bins, nbins, y_cls, gain, _rng, *rest):
+    def fake_build(cands, raw_, X_, src_bins, nbins, y_cls, gain, _rng, *rest, **_kwargs):
         """First call burns draws then fails; the second records its first draw."""
         if not seen:
             seen.append(None)

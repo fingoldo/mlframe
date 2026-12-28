@@ -16,9 +16,11 @@ from __future__ import annotations
 import ast
 import pathlib
 import pytest
+from py_ci_shared._core import nodes_of
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 SRC_ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe"
@@ -37,7 +39,7 @@ def _is_test_adjacent(path: pathlib.Path) -> bool:
 
 def _iter_python_files(root: pathlib.Path):
     """Yield every non-test-adjacent ``.py`` file under ``root``."""
-    for path in root.rglob("*.py"):
+    for path in repo_files(root):
         if not _is_test_adjacent(path):
             yield path
 
@@ -50,9 +52,7 @@ def _calls_without_lean(path: pathlib.Path) -> list[tuple[int, str]]:
         return violations
     src = text_of(path)
     lines = src.splitlines() if src is not None else []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         func = node.func
         # Match `save_mlframe_model(...)` (bare attr or dotted attr).
         name = None

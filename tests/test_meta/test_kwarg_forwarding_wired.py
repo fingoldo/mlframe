@@ -13,9 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_meta._gates_pass import gates
+from py_ci_shared._core.perfile import checked_per_file, run_check
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
+
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _D = "src/mlframe/training/composite/discovery/"
@@ -38,36 +41,55 @@ ALLOWED = {
     f"available_not_passed:{_T}pipeline/_entity_time_composite_fe.py::replay_entity_time_composite_fe->{_T}pipeline/_entity_time_composite_fe.py::apply_entity_time_composite_fe:metadata": "a predict-time replay reads fit-time state from metadata; passing it would let the replay overwrite that state",
     f"available_not_passed:{_T}pipeline/_event_proximity_decay_composite_fe.py::replay_event_proximity_decay_composite_fe->{_T}pipeline/_event_proximity_decay_composite_fe.py::apply_event_proximity_decay_composite_fe:metadata": "same predict-time replay contract as the entity-time replay",
     f"available_not_passed:{_T}pipeline/_ma_crossover_composite_fe.py::replay_ma_crossover_composite_fe->{_T}pipeline/_ma_crossover_composite_fe.py::apply_ma_crossover_composite_fe:metadata": "same predict-time replay contract as the entity-time replay",
+    f"lost_through_helper:{_T}_feature_importances.py::get_model_feature_importances->{_T}_feature_importances.py::_permutation_feature_importances:return_std": "the helper always asks for the spread and returns it; get_model_feature_importances drops it itself when its caller did not ask",
     f"available_not_passed:{_T}composite/_heteroscedastic.py::HeteroscedasticCompositeEstimator.fit->{_T}composite/_heteroscedastic.py::HeteroscedasticCompositeEstimator._fit_calibration:sample_weight": "the calibration holdout (X_cal) is a different row set from the training rows sample_weight indexes; the holdout carries no weights of its own",
 }
 
 
 def _files():
     """Every source file under src/mlframe/training except the benchmarks."""
-    files = sorted(p for p in (REPO_ROOT / "src" / "mlframe" / "training").rglob("*.py") if "_benchmarks" not in p.parts)
+    files = sorted(p for p in repo_files(REPO_ROOT / "src" / "mlframe" / "training") if "_benchmarks" not in p.parts)
     assert_scanned_enough(len(files), "src/mlframe/training", minimum=200)
     return files
 
 
+def _dropped_options_check():
+    """The per-file form of :func:`_scan_dropped_options`."""
+    from py_ci_shared import kwarg_forwarding as kwf
+
+    return kwf.find_dropped_variant_params.per_file(_files(), REPO_ROOT, delegates=DELEGATES)
+
+
+@checked_per_file(_dropped_options_check)
 def _scan_dropped_options():
     """Call the shared gate; registered for the shared pass."""
+    return run_check(_dropped_options_check())
+
+
+def _args_not_passed_check():
+    """The per-file form of :func:`_scan_args_not_passed`."""
     from py_ci_shared import kwarg_forwarding as kwf
 
-    return kwf.find_dropped_variant_params(_files(), REPO_ROOT, delegates=DELEGATES)
+    return kwf.find_available_but_not_passed.per_file(_files(), REPO_ROOT, delegates=DELEGATES)
 
 
+@checked_per_file(_args_not_passed_check)
 def _scan_args_not_passed():
     """Call the shared gate; registered for the shared pass."""
+    return run_check(_args_not_passed_check())
+
+
+def _delegate_state_loss_check():
+    """The per-file form of :func:`_scan_delegate_state_loss`."""
     from py_ci_shared import kwarg_forwarding as kwf
 
-    return kwf.find_available_but_not_passed(_files(), REPO_ROOT, delegates=DELEGATES)
+    return kwf.find_delegate_state_loss.per_file(_files(), REPO_ROOT)
 
 
+@checked_per_file(_delegate_state_loss_check)
 def _scan_delegate_state_loss():
     """Call the shared gate; registered for the shared pass."""
-    from py_ci_shared import kwarg_forwarding as kwf
-
-    return kwf.find_delegate_state_loss(_files(), REPO_ROOT)
+    return run_check(_delegate_state_loss_check())
 
 
 _dropped_options = gates.add(_scan_dropped_options)

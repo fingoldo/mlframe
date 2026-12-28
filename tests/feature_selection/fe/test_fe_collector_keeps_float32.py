@@ -42,7 +42,7 @@ def test_dispatch_scores_a_float32_matrix_in_float32_on_the_device(monkeypatch):
 
     monkeypatch.delenv("MLFRAME_FE_VRAM_F32", raising=False)
     got = []
-    monkeypatch.setattr(gpu_batch, "multi_gpu_fe_batch_mi", lambda X, y, nbins, dtype=None: (got.append(dtype), np.zeros(X.shape[1]))[1])
+    monkeypatch.setattr(gpu_batch, "multi_gpu_fe_batch_mi", lambda X, y, nbins, dtype=None, **_kwargs: (got.append(dtype), np.zeros(X.shape[1]))[1])
     y = np.zeros(300, dtype=np.int64)
     dispatch.fe_batch_mi(_families([np.float32])[0], y, backend="gpu")
     dispatch.fe_batch_mi(_families([np.float64])[0], y, backend="gpu")

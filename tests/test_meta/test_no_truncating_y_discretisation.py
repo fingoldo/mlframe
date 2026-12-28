@@ -13,9 +13,11 @@ import pathlib
 
 from ._scan_guard import assert_scanned_enough
 import pytest
+from py_ci_shared._core import walk
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection"
 
@@ -31,7 +33,7 @@ def _is_int64_cast_of(node: ast.AST, name: str) -> bool:
 
 def _compares_against_32(test: ast.AST) -> bool:
     """True when an ``if`` test compares something against the literal 32."""
-    return any(isinstance(n, ast.Compare) and any(isinstance(c, ast.Constant) and c.value == 32 for c in n.comparators) for n in ast.walk(test))
+    return any(isinstance(n, ast.Compare) and any(isinstance(c, ast.Constant) and c.value == 32 for c in n.comparators) for n in walk(test))
 
 
 def _densified_earlier(stmts: list, name: str, upto: int) -> bool:
@@ -57,14 +59,14 @@ def find_truncating_y_casts(root: pathlib.Path = _ROOT) -> list[str]:
 
 def _files(root: pathlib.Path = _ROOT) -> list[pathlib.Path]:
     """The files this check reads."""
-    return [path for path in sorted(root.rglob("*.py")) if "_benchmarks" not in path.parts]
+    return [path for path in repo_files(root) if "_benchmarks" not in path.parts]
 
 
 def _casts_in_file(path: pathlib.Path) -> list[int]:
     """What one file contributes to this check."""
     hits: list[int] = []
     tree = tree_of(path)
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not (isinstance(node, ast.If) and _compares_against_32(node.test)):
             continue
         for stmts in (node.body, node.orelse):
@@ -82,6 +84,6 @@ _SCAN = pass_scan(_files, _casts_in_file)
 
 def test_no_fe_module_truncates_a_float_target_to_int64():
     """The shared encoder is the only correct path; a truncating cast anywhere is the RO-4 bug back again."""
-    assert_scanned_enough(sum(1 for _ in _ROOT.rglob("*.py")), "src/mlframe/feature_selection")
+    assert_scanned_enough(sum(1 for _ in repo_files(_ROOT)), "src/mlframe/feature_selection")
     hits = find_truncating_y_casts()
     assert hits == [], "truncating float-target discretisation reintroduced -- use encode_y_for_classif_mi:\n  " + "\n  ".join(hits)

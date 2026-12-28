@@ -42,4 +42,4 @@ def test_claims_are_released_after_fit_and_after_failure():
     assert not shim._XGB_DMATRIX_BUSY
     other = shim.XGBRegressorWithDMatrixReuse(n_estimators=3)
     other.fit(X, y2)
-    assert other._cached_train_dmatrix is est._cached_train_dmatrix or other._cached_train_dmatrix is not None
+    assert other._cached_train_dmatrix is est._cached_train_dmatrix

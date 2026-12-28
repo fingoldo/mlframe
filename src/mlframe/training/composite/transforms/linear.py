@@ -38,8 +38,6 @@ from ._transform_tuning import (
     _THEILSEN_MAX_PAIRS,
 )
 
-logger = logging.getLogger("mlframe.training.composite_transforms")
-
 _LOGRATIO_MAD_FLOOR_ABS: float = 1e-3
 """Absolute floor (log units, i.e. a 0.1% ratio move) on the soft-cap MAD of ``logratio``'s T when T is near-constant on train."""
 
@@ -475,7 +473,8 @@ def _linear_residual_multi_fit(
                 if _band * (1.0 - 1e-4) <= cond <= _band * (1.0 + 1e-4):
                     sv = np.linalg.svd(base_scaled, compute_uv=False)
                     cond = float(sv.max() / max(sv.min(), np.finfo(np.float64).tiny))
-    except np.linalg.LinAlgError:
+    except np.linalg.LinAlgError as exc:
+        logger.warning("multi-base residual: no singular values for %d bases, the fit is rejected as collinear: %s", k, exc)
         cond = float("inf")
     if cond > _MULTI_BASE_COND_NUMBER_MAX or not np.isfinite(cond):
         return {

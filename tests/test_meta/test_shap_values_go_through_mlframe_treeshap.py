@@ -6,15 +6,17 @@ The public library is allowed to draw plots and to answer the families we do not
 """
 
 from __future__ import annotations
+from py_ci_shared._core import nodes_of
 from tests.test_meta._scan_guard import assert_scanned_enough
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import repo_files
 
 import ast
 from pathlib import Path
 
 import pytest
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -36,13 +38,9 @@ _OURS = "mlframe.inference.tree_shap"
 def _direct_calls(path: Path) -> list:
     """``(line, text)`` of every call that creates an explainer of the public library in ``path``: ``shap.X(...)`` / ``_shap.X(...)``, or a bare ``TreeExplainer(...)`` when the file does not import ours."""
     tree = tree_of(path)
-    imports_ours = any(isinstance(n, ast.ImportFrom) and n.module == _OURS for n in ast.walk(tree)) or any(
-        isinstance(n, ast.Import) and any(a.name == _OURS for a in n.names) for n in ast.walk(tree)
-    )
+    imports_ours = any(n.module == _OURS for n in nodes_of(tree, ast.ImportFrom)) or any(a.name == _OURS for n in nodes_of(tree, ast.Import) for a in n.names)
     found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         func = node.func
         if isinstance(func, ast.Attribute) and func.attr in _EXPLAINERS and isinstance(func.value, ast.Name) and func.value.id in _PUBLIC_NAMES:
             found.append((node.lineno, f"{func.value.id}.{func.attr}("))
@@ -53,7 +51,7 @@ def _direct_calls(path: Path) -> list:
 
 def _files() -> list[Path]:
     """Every module of ``src/mlframe``, with the vacuity floor."""
-    files = sorted(SRC.rglob("*.py"))
+    files = repo_files(SRC)
     assert_scanned_enough(len(files), "src/mlframe")
     return files
 

@@ -43,9 +43,11 @@ from py_ci_shared.vendored_internal_imports import assert_no_vendored_internal_i
 from py_ci_shared.workflow_runner_labels import assert_workflow_runner_labels_pinned
 from py_ci_shared.wrapper_protocol_parity import assert_wrapper_protocol_parity
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src"
@@ -175,10 +177,13 @@ def test_workflow_runner_labels_are_pinned():
     assert_workflow_runner_labels_pinned(REPO_ROOT, min_files=5)
 
 
+_api_floor = gates.add(assert_api_floor, SRC_ROOT, pyproject=REPO_ROOT / "pyproject.toml", min_files=1000)
+
+
 @pytest.mark.slow
 def test_api_floor_matches_requires_python():
     """An API newer than `requires-python` crashes on the oldest supported interpreter."""
-    assert_api_floor(root=SRC_ROOT, pyproject=REPO_ROOT / "pyproject.toml", min_files=1000)
+    _api_floor()
 
 
 def test_coverage_config_is_consistent_across_ci():
@@ -195,13 +200,6 @@ CI_INSTALL_ACKNOWLEDGED = {
 def test_ci_install_covers_what_conftest_imports():
     """A CI job that runs pytest must install every distribution `conftest.py` imports at collection."""
     assert_ci_install_covers_conftest(REPO_ROOT, acknowledge=CI_INSTALL_ACKNOWLEDGED)
-
-
-def test_ci_install_covers_what_entry_modules_import():
-    """The extras a CI job installs must cover what the module it runs imports when it starts."""
-    from py_ci_shared.ci_install_covers_entry_imports import assert_ci_install_covers_entry_imports
-
-    assert_ci_install_covers_entry_imports(root=REPO_ROOT)
 
 
 def test_default_branch_workflows_are_never_cancelled():
@@ -258,15 +256,21 @@ def _is_case_insensitive_fs() -> bool:
     return (SRC / "FEATURE_SELECTION").exists()
 
 
-def _scan_module_attributes():
-    """Call the shared gate; registered for the shared pass."""
+def _module_attributes_check():
+    """The per-file form of :func:`_scan_module_attributes`."""
     roots = [SRC_ROOT] if _is_case_insensitive_fs() else [SRC_ROOT, TESTS]
-    assert_no_unresolved_module_attributes(
+    return assert_no_unresolved_module_attributes.per_file(
         roots,
         resolve_roots=[SRC_ROOT],
         baseline_path=HERE / "_unresolved_module_attributes_baseline.json",
         min_files=1000,
     )
+
+
+@checked_per_file(_module_attributes_check)
+def _scan_module_attributes():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_module_attributes_check())
 
 
 _module_attributes = gates.add(_scan_module_attributes)

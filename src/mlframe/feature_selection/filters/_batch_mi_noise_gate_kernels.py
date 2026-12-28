@@ -24,6 +24,7 @@ from numba import cuda as _nb_cuda
 from ._internals import numba_cuda_can_compile as _numba_cuda_can_compile
 from ._numba_utils_fe_kernels import _gate_from_mi_njit
 from mlframe._numba_lcg import umuladd
+from mlframe.utils.log_throttle import log_throttle
 
 _CUDA_AVAIL_CACHED: "bool | None" = None
 _CUPY_CACHED: "tuple | None" = None
@@ -697,15 +698,14 @@ _CUDA_SHARED_BYTES_PER_BLOCK: int = -1
 
 
 def _cuda_shared_mem_per_block() -> int:
-    """Device shared-memory-per-block budget in bytes (queried once, cached); 0 if unavailable."""
+    """Device shared-memory-per-block budget in bytes (queried once, cached); 0 if unavailable. A failed query is not cached: the next call asks again."""
     global _CUDA_SHARED_BYTES_PER_BLOCK
     if _CUDA_SHARED_BYTES_PER_BLOCK >= 0:
         return _CUDA_SHARED_BYTES_PER_BLOCK
-    val = 0
     try:
         val = int(getattr(_nb_cuda.get_current_device(), "MAX_SHARED_MEMORY_PER_BLOCK", 0)) or 0
     except Exception as e:
-        logger.warning("querying MAX_SHARED_MEMORY_PER_BLOCK failed, using 0: %s", e)
-        val = 0
+        log_throttle(logger, "noise_gate_shared_mem_query", logging.WARNING, "querying MAX_SHARED_MEMORY_PER_BLOCK failed, using 0: %s", e)
+        return 0
     _CUDA_SHARED_BYTES_PER_BLOCK = val
     return val

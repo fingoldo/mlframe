@@ -49,13 +49,13 @@ def test_cuda_path_skipped_when_vram_insufficient(monkeypatch, caplog):
 
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: False)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed, **_kwargs: False)
 
     def _boom(*a, **kw):
         """Helper that boom."""
         raise AssertionError("discretize_2d_array_cuda (full-upload) must NOT be invoked when the VRAM guard fails")
 
-    def _fake_row_chunked(arr, n_bins, method, dtype):
+    def _fake_row_chunked(arr, n_bins, method, dtype, **_kwargs):
         """Fake row chunked."""
         return np.zeros(arr.shape, dtype=dtype)
 
@@ -76,7 +76,7 @@ def test_cuda_path_used_when_vram_fits(monkeypatch):
 
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: True)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed, **_kwargs: True)
 
     calls = {"n": 0}
 

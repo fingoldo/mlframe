@@ -2,6 +2,7 @@
 import numpy as np
 
 import mlframe.reporting.charts.shap_per_instance as spi
+from mlframe.inference import tree_shap
 
 
 def test_multioutput_catboost_never_reaches_the_tree_explainer(monkeypatch):
@@ -12,7 +13,7 @@ def test_multioutput_catboost_never_reaches_the_tree_explainer(monkeypatch):
 
     monkeypatch.setattr(spi, "is_tree_model", lambda _m: True)
     monkeypatch.setattr(spi, "_is_multi_output_catboost", lambda _m: True)
-    monkeypatch.setattr(spi, "TreeExplainer", _no_explainer, raising=False)
+    monkeypatch.setattr(tree_shap, "TreeExplainer", _no_explainer)
     rng = np.random.default_rng(0)
     X = rng.standard_normal((120, 3))
     y = rng.standard_normal(120)

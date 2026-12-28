@@ -13,16 +13,17 @@ import orjson
 from collections import Counter
 from pathlib import Path
 
-import mlframe
 
 import pytest
 
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._gates_pass import add_scan
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-_PKG = Path(mlframe.__file__).resolve().parent
+_PKG = PACKAGE_DIR
 _SCOPE = _PKG / "training" / "composite" / "discovery"
 _BASELINE = Path(__file__).resolve().parent / "_discovery_layout_baseline.json"
 _RNG_DRAWS = frozenset({"permutation", "shuffle", "choice", "integers", "random", "normal", "uniform"})
@@ -38,7 +39,7 @@ def _call_name(node: ast.AST) -> str:
 def _njit_names(tree: ast.Module) -> set[str]:
     """Functions in the module decorated with something named like njit / jit."""
     out = set()
-    for node in ast.walk(tree):
+    for node in nodes_of(tree, ast.FunctionDef):
         if isinstance(node, ast.FunctionDef):
             for d in node.decorator_list:
                 name = _call_name(d) if isinstance(d, ast.Call) else (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", ""))
@@ -49,7 +50,7 @@ def _njit_names(tree: ast.Module) -> set[str]:
 
 def _loop_bodies(func: ast.AST):
     """Every ``for``/``while`` loop inside ``func``."""
-    return [n for n in ast.walk(func) if isinstance(n, (ast.For, ast.While))]
+    return [n for n in walk(func) if isinstance(n, (ast.For, ast.While))]
 
 
 def _is_matrix_name(node: ast.AST) -> bool:
@@ -62,9 +63,9 @@ def findings(tree: ast.Module) -> list[tuple[str, str, int]]:
     """``(function, rule, line)`` for every hit of the three rules in one module."""
     njit = _njit_names(tree)
     out: list[tuple[str, str, int]] = []
-    for func in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+    for func in (n for n in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef)):
         c_order = {}
-        for node in ast.walk(func):
+        for node in walk(func):
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
                 v = node.value
                 two_d_empty = _call_name(v) in ("empty", "zeros") and v.args and isinstance(v.args[0], ast.Tuple) and len(v.args[0].elts) == 2
@@ -74,7 +75,7 @@ def findings(tree: ast.Module) -> list[tuple[str, str, int]]:
                     c_order[node.targets[0].id] = node.lineno
         for loop in _loop_bodies(func):
             body = ast.Module(body=list(loop.body), type_ignores=[])
-            for node in ast.walk(body):
+            for node in walk(body):
                 # (a) column READ of a C-order matrix inside a loop (a column write into a C buffer is left alone: the consumer
                 # usually gathers rows per fold, which the C layout serves).
                 if (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) and isinstance(node.value, ast.Name) and node.value.id in c_order
@@ -87,7 +88,7 @@ def findings(tree: ast.Module) -> list[tuple[str, str, int]]:
                         and any(k.arg == "dtype" and "float64" in ast.unparse(k.value) for k in node.keywords)):
                     out.append((func.name, "matrix_upcast_in_loop", node.lineno))
             # (c) a loop that draws from an RNG and calls an njit kernel on every iteration.
-            calls = [n for n in ast.walk(body) if isinstance(n, ast.Call)]
+            calls = [n for n in walk(body) if isinstance(n, ast.Call)]
             if any(_call_name(c) in _RNG_DRAWS for c in calls) and any(_call_name(c) in njit for c in calls):
                 out.append((func.name, "njit_per_resample_loop", loop.lineno))
     return sorted(set(out), key=lambda t: t[2])
@@ -95,7 +96,7 @@ def findings(tree: ast.Module) -> list[tuple[str, str, int]]:
 
 def _files() -> list:
     """The files this check reads."""
-    return [path for path in sorted(_SCOPE.rglob("*.py")) if "_benchmarks" not in path.parts]
+    return [path for path in repo_files(_SCOPE) if "_benchmarks" not in path.parts]
 
 
 def _findings_in_file(parsed):

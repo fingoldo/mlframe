@@ -12,16 +12,27 @@ amended in the same change::
 
 from __future__ import annotations
 
+import hashlib
+import importlib.metadata
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from py_ci_shared._core.cache_files import read_cache_json, user_cache_dir, write_cache_json
 from py_ci_shared.baseline_ratchet import Baseline
 
+from tests.test_meta._repo_files import repo_files
 from tests.test_meta._scan_guard import assert_scanned_enough
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib  # type: ignore[no-redef]
 
 TEST_META_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TEST_META_DIR.parent.parent
@@ -30,6 +41,7 @@ SRC_DIR = REPO_ROOT / "src" / "mlframe"
 _FINDING_RE = re.compile(r"^\s+(\d+): (DOC\d+): (.*)$")
 _SYMBOL_RE = re.compile(r"`([^`]+)`")
 REFRESH_FLAG = "--refresh-pydoclint-baseline"
+_FILES_PER_RUN = 150  # Windows allows 32,767 characters in a command line
 
 
 def _shards() -> list[list[str]]:
@@ -67,6 +79,33 @@ def _run_pydoclint_shard(pydoclint_exe: str, paths: list[str]) -> str:
     return report
 
 
+def _digests() -> dict[str, str]:
+    """``{module below the repository: digest of its bytes}`` for every module of the package."""
+    return {path.relative_to(REPO_ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()[:32] for path in repo_files(SRC_DIR)}
+
+
+def _clean_list() -> Path:
+    """Where the digests of the modules without a finding are kept: one file for each version and configuration of pydoclint."""
+    options = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")).get("tool", {}).get("pydoclint", {})
+    told_by = json.dumps([importlib.metadata.version("pydoclint"), sys.version_info[:2], options], sort_keys=True)
+    return user_cache_dir("mlframe", "pydoclint") / f"{hashlib.sha256(told_by.encode()).hexdigest()}.json"
+
+
+def _known_clean(clean_list: Path) -> set[str]:
+    """The digests in *clean_list*; none when it cannot be read."""
+    try:
+        return set(read_cache_json(clean_list))
+    except (OSError, ValueError, TypeError):  # best-effort: without the list every module is checked
+        return set()
+
+
+def _shards_of(files: list[str]) -> list[list[str]]:
+    """*files* for as many runs of pydoclint as pay off; most of the package goes by folder."""
+    if len(files) > 4 * _FILES_PER_RUN:
+        return _shards()
+    return [files[start : start + _FILES_PER_RUN] for start in range(0, len(files), _FILES_PER_RUN)]
+
+
 def _run_pydoclint() -> dict[str, str]:
     """Run ``pydoclint --style=google src/mlframe`` (the invocation of the pre-commit hook and CI) and parse its text report into ``{path::symbol:code: message}``.
 
@@ -75,19 +114,22 @@ def _run_pydoclint() -> dict[str, str]:
 
     pydoclint prints every scanned file's path unconditionally (even with zero findings) followed by an indented ``LINE: CODE: message`` line per violation, so only
     the indented lines are findings; the most recent unindented, non-"Skipping" line is the file the following findings belong to.
-    """
-    import shutil
 
+    A module is checked by itself, so one whose bytes were found clean before, by this version with these options, is not checked again.
+    """
+    digests, clean_list = _digests(), _clean_list()
+    clean = _known_clean(clean_list)
+    unknown = sorted(name for name, digest in digests.items() if digest not in clean)
     pydoclint_exe = shutil.which("pydoclint")
     if pydoclint_exe is None:
         # console-script entry point, not a runnable `python -m pydoclint` package.
         pydoclint_exe = str(Path(sys.executable).with_name("pydoclint"))
-    shards = _shards()
-    with ThreadPoolExecutor(max_workers=len(shards)) as pool:  # the threads only wait for their child processes
+    shards = _shards_of(unknown)
+    with ThreadPoolExecutor(max_workers=max(1, len(shards))) as pool:  # the threads only wait for their child processes
         report = "\n".join(pool.map(lambda shard: _run_pydoclint_shard(pydoclint_exe, shard), shards))
     found: dict[str, str] = {}
     current_file: str | None = None
-    scanned = 0
+    scanned: set[str] = set()
     for line in report.splitlines():
         if line.startswith("Skipping files"):
             continue
@@ -103,9 +145,40 @@ def _run_pydoclint() -> dict[str, str]:
             found[key] = message.strip()
         elif line.strip() and not line.startswith(" "):
             current_file = line.strip().replace("\\", "/")
-            scanned += 1
-    assert_scanned_enough(scanned, "src/mlframe (files in the pydoclint report)")
+            scanned.add(current_file)
+    missed = [name for name in unknown if name not in scanned]
+    assert not missed, f"pydoclint did not report on {len(missed)} module(s) it was given: {missed[:5]}"
+    assert_scanned_enough(len(digests), "src/mlframe (files in the pydoclint report)")
+    faulty = {key.partition("::")[0] for key in found}
+    try:
+        write_cache_json(clean_list, sorted(digest for name, digest in digests.items() if name not in faulty))
+    except OSError:  # best-effort: the next run checks every module again
+        pass
     return found
+
+
+def test_a_changed_module_is_checked_again(tmp_path, monkeypatch) -> None:
+    """Only modules whose bytes are not on the list are handed to pydoclint, and one with a finding never gets on it."""
+    clean_list, given = tmp_path / "clean.json", []
+    contents = {"src/a.py": "1", "src/b.py": "2"}
+
+    def report(_exe: str, paths: list[str]) -> str:
+        """What pydoclint would print: one finding, in ``b.py`` while it holds its first text."""
+        given.append(paths)
+        return "\n".join(path + ("\n    3: DOC101: Function `f`: bad" if contents[path] == "2" else "") for path in paths)
+
+    for name, value in {
+        "_digests": lambda: dict(contents),
+        "_clean_list": lambda: clean_list,
+        "_run_pydoclint_shard": report,
+        "assert_scanned_enough": lambda *_: None,
+    }.items():
+        monkeypatch.setitem(globals(), name, value)
+    assert list(_run_pydoclint()) == ["src/b.py::f:DOC101"]
+    assert list(_run_pydoclint()) == ["src/b.py::f:DOC101"]
+    contents["src/b.py"] = "3"
+    assert _run_pydoclint() == _run_pydoclint() == {}
+    assert given == [["src/a.py", "src/b.py"], ["src/b.py"], ["src/b.py"]]
 
 
 def test_the_pydoclint_shards_cover_every_module_exactly_once() -> None:

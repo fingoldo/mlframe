@@ -113,7 +113,7 @@ def is_supported(estimator: Any, fit_params: dict) -> bool:
 
 def _write_subset_borders(fold: _FoldBorders, fit_features: list, path: str) -> None:
     """Write the fold's quantization borders for ``fit_features`` to ``path``, renumbering columns to the subset order."""
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:  # atomic-ok: a temporary file of this call, in a private directory; CatBoost reads it after the close
         for new_idx, name in enumerate(fit_features):
             for row in fold.lines.get(name, ()):
                 fh.write(f"{new_idx}\t{row}\n")

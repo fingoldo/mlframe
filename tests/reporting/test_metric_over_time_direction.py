@@ -93,7 +93,7 @@ def _captured_hib_from_dispatch(metric, task, monkeypatch):
 
     captured = {}
 
-    def _spy(yt, yp, ts, *, metric, higher_is_better):
+    def _spy(yt, yp, ts, *, metric, higher_is_better, **_kwargs):
         """Helper: Spy."""
         captured["higher_is_better"] = higher_is_better
         raise RuntimeError("stop after capture")  # short-circuit before rendering; the caller swallows + logs

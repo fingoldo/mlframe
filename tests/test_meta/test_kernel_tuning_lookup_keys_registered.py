@@ -8,9 +8,11 @@ new unwritten read fails at once, and a key that became written or is no longer 
 """
 
 from __future__ import annotations
+from py_ci_shared._core import walk
+
 from tests.test_meta._scan_guard import assert_scanned_enough
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
-from tests.test_meta._shared_ast_cache import walk_cached
+from tests.test_meta._repo_files import repo_files
 
 import ast
 import os
@@ -22,7 +24,7 @@ import pytest
 
 import orjson
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 BASELINE = Path(__file__).with_name("_kernel_tuning_unwritten_keys_baseline.json")
@@ -31,7 +33,7 @@ _WRITE_METHODS = ("update", "record", "put", "set_regions", "store", "save_regio
 
 def _py_files() -> list[Path]:
     """Production python files (no caches)."""
-    return [p for p in SRC.rglob("*.py") if "__pycache__" not in p.parts]
+    return [p for p in repo_files(SRC) if "__pycache__" not in p.parts]
 
 
 def _literal(node: ast.AST) -> str | None:
@@ -60,7 +62,7 @@ def _keys_in(path: Path) -> "tuple[list[tuple[str, str]], set[str]]":
     in_sweeps = str(path).startswith(_SWEEP_PREFIX)
     if not in_sweeps and not _CANDIDATE.search(text_of(path)):
         return lookups, written
-    for node in walk_cached(tree_of(path)):
+    for node in walk(tree_of(path)):
         if in_sweeps and (lit := _literal(node)):
             written.add(lit)
         if not isinstance(node, ast.Call):
@@ -134,6 +136,6 @@ def test_the_text_prefilter_keeps_every_call_shape_the_walk_reads():
     )
     for text in candidates:
         assert _CANDIDATE.search(text), text
-        assert any(isinstance(n, ast.Call) for n in ast.walk(ast.parse(text))), text  # one-parse-ok: synthetic source
+        assert any(isinstance(n, ast.Call) for n in walk(ast.parse(text))), text  # one-parse-ok: synthetic source
     for text in ("cache.lookup(key)", "d.update(other)", "f.write(data)", "x = foo(1)"):
         assert not _CANDIDATE.search(text), text

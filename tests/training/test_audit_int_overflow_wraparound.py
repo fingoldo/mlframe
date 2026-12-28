@@ -84,7 +84,7 @@ def test_recurrent_classifier_predict_handles_high_class_count(monkeypatch) -> N
     proba[:, 150] = 0.9
     wrapper = object.__new__(RecurrentClassifierWrapper)
     wrapper.classes_ = np.arange(200)
-    monkeypatch.setattr(RecurrentClassifierWrapper, "predict_proba", lambda self, features=None, sequences=None: proba)
+    monkeypatch.setattr(RecurrentClassifierWrapper, "predict_proba", lambda self, features=None, sequences=None, **_kwargs: proba)
     out = wrapper.predict()
     assert out.shape == (10,)
     assert set(out.tolist()) == {150}

@@ -41,13 +41,15 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared._core import child_nodes, walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 from collections.abc import Callable
 
-from tests.test_meta._shared_ast_cache import walk_statements
+from tests.test_meta._module_mutable_state import walk_statements
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 BASELINE = Path(__file__).with_name("_tiny_cupy_loops_baseline.json")
@@ -107,7 +109,7 @@ def _is_budget_block_loop(loop: ast.For, scope: ast.AST) -> bool:
     step = it.args[2]
     if not isinstance(step, ast.Name) or not step.id.lower().endswith(_CHUNK_SUFFIXES):
         return False
-    for node in ast.walk(scope):
+    for node in walk(scope):
         if isinstance(node, ast.Assign) and any(_binds_name(t, step.id) for t in node.targets):
             if not _is_literal(node.value):
                 return True
@@ -148,7 +150,7 @@ def _cupy_calls(stmts: list, roots: set, bare: set) -> "list[str]":
     """Names of every cupy call (attribute or bare imported name) inside ``stmts``, nested nodes included."""
     names: list[str] = []
     for stmt in stmts:
-        for node in ast.walk(stmt):
+        for node in walk(stmt):
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
@@ -176,7 +178,7 @@ def _call_refs(stmts: list) -> "list[tuple]":
     """Outgoing call references in ``stmts``: ``("name", f)`` for ``f(...)`` and ``("attr", base, attr)`` for ``base.attr(...)``; resolved later against a module summary."""
     refs: list[tuple] = []
     for stmt in stmts:
-        for node in ast.walk(stmt):
+        for node in walk(stmt):
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
@@ -285,7 +287,7 @@ def _candidate_loops(tree: ast.Module, roots: set, bare: set) -> "list[tuple]":
 
     def visit(node: ast.AST, func: str, scope: ast.AST) -> None:
         """Walk ``node`` carrying the name of the enclosing function and its scope node (for the block-size lookup)."""
-        for child in ast.iter_child_nodes(node):
+        for child in child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 visit(child, child.name if func == "<module>" else f"{func}.{child.name}", child)
                 continue
@@ -339,7 +341,7 @@ def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Pat
 
 def _files() -> list:
     """The files this check reads."""
-    files = sorted(SRC_ROOT.rglob("*.py"))
+    files = repo_files(SRC_ROOT)
     assert_scanned_enough(len(files), str(SRC_ROOT))
     return files  # benchmarks included: a followed helper may live there
 

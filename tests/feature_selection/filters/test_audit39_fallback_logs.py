@@ -85,7 +85,7 @@ def test_unary_stack_no_cushion_warns(monkeypatch, caplog):
     from mlframe.feature_selection.filters import _fe_gpu_vram, _unary_stack_cuda as mod
 
     monkeypatch.setitem(sys.modules, "cupy", types.ModuleType("cupy"))
-    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes: False)
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: False)
     d_x, codes = _fake_device_column()
     with caplog.at_level(logging.WARNING):
         assert mod.unary_stack_cuda(d_x, codes, 1.0) is None
@@ -97,7 +97,7 @@ def test_unary_stack_failure_warns(monkeypatch, caplog):
     from mlframe.feature_selection.filters import _fe_gpu_vram, _unary_stack_cuda as mod
 
     monkeypatch.setitem(sys.modules, "cupy", types.ModuleType("cupy"))
-    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes: True)
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: True)
     d_x, codes = _fake_device_column()
     with caplog.at_level(logging.WARNING):
         assert mod.unary_stack_cuda(d_x, codes, 1.0) is None

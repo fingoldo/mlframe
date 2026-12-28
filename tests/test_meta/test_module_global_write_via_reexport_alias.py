@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import mlframe
 import pytest
 from py_ci_shared.global_write_via_reexport_alias import assert_global_write_via_reexport_alias
 
 from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import imported_package_dir
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
-_IMPORTED = Path(mlframe.__file__).resolve().parent
+_IMPORTED = imported_package_dir()
 
 _gate = gates.add(
     assert_global_write_via_reexport_alias, _SRC, flag_unbound=True, accept_lines=("nosemgrep: module-global-write-via-reexport-alias",), min_files=500

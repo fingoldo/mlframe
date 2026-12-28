@@ -22,10 +22,10 @@ def test_sis_dedup_gather_respects_the_row_cap(monkeypatch):
     seen = {}
     real = hybrid_selector.corr_clusters
 
-    def spy(df, thr):
+    def spy(df, thr, **_kwargs):
         """Record the gathered frame's row count."""
         seen["rows"] = df.shape[0]
-        return real(df, thr=thr)
+        return real(df, thr=thr, **_kwargs)
 
     monkeypatch.setattr(hybrid_selector, "corr_clusters", spy)
     monkeypatch.setattr(_mrmr_sis_screen, "_SIS_DEDUP_MAX_ROWS", 300, raising=False)

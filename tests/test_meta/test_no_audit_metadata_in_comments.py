@@ -24,11 +24,13 @@ from pathlib import Path
 import orjson
 import pytest
 
-import mlframe
 
-from tests.test_meta._shared_ast_cache import source_text
+from tests.test_meta._gates_pass import pass_scan, text_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
+
+MLFRAME_DIR = PACKAGE_DIR
 _BASELINE_PATH = Path(__file__).resolve().parent / "_audit_metadata_baseline.json"
 
 _EXEMPT_PATH_FRAGMENTS = ("__pycache__", "tests", "legacy", "profiling", "explore")
@@ -87,7 +89,7 @@ def _comment_fingerprint(comment: str) -> str:
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(MLFRAME_DIR.rglob("*.py"))
+    return [py for py in repo_files(MLFRAME_DIR) if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
 def _build_offending_set() -> set[str]:
@@ -100,15 +102,7 @@ def _build_offending_set() -> set[str]:
 
     The line number is not part of the identity of "this comment carries a date stamp"; the comment is.
     """
-    out: set[str] = set()
-    for py in _candidate_files():
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        text = source_text(py)
-        if text is None:
-            continue
-        out |= _offending_in_text(text, py.relative_to(MLFRAME_DIR).as_posix())
-    return out
+    return {key for keys in _SCAN.results().values() for key in keys}
 
 
 def _offending_in_text(text: str, rel: str) -> set[str]:
@@ -123,6 +117,9 @@ def _offending_in_text(text: str, rel: str) -> set[str]:
             if pat.search(comment):
                 out.add(f"{rel}::{_comment_fingerprint(comment)}:{kind}")
     return out
+
+
+_SCAN = pass_scan(_candidate_files, lambda py: _offending_in_text(text_of(py), py.relative_to(MLFRAME_DIR).as_posix()))
 
 
 def test_audit_metadata_detector_catches_each_marker_and_passes_clean_and_sanctioned_comments():

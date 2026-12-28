@@ -628,6 +628,9 @@ jobs:
           PYTHONUNBUFFERED: "1"
           MLFRAME_FAST: "1"
           PY_CI_SHARED_DIR: ${{ github.workspace }}/py-ci-shared
+          # numpy reserves buffers for every BLAS thread in every worker; the static checks do no linear algebra
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
         run: |
           pytest tests/test_meta \
             -m "not slow and not gpu and not multigpu" \

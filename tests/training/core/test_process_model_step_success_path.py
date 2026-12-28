@@ -24,7 +24,7 @@ def _state(continue_on_failure: bool = False) -> SimpleNamespace:
 def test_process_model_step_returns_frames_on_success(monkeypatch):
     """A successful process_model call yields its (pre_pipeline, val, test) and records the non-neural train time."""
 
-    def fake_process_model(**kwargs):
+    def fake_process_model(*_args, **kwargs):
         """Stand-in process_model that returns the three frames the success path must hand back."""
         return "stats", "pp_out", "train_t", "val_t", "test_t"
 
@@ -40,7 +40,7 @@ def test_process_model_step_returns_frames_on_success(monkeypatch):
 def test_process_model_step_failure_is_tolerated_and_recorded(monkeypatch):
     """With continue_on_model_failure=True a raising process_model returns None and records the failed model."""
 
-    def failing_process_model(**kwargs):
+    def failing_process_model(*_args, **kwargs):
         """Stand-in process_model that raises, so the failure branch is exercised."""
         raise RuntimeError("boom")
 

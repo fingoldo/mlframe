@@ -13,10 +13,9 @@ from collections.abc import Callable, Iterable
 from typing import Any, Optional, TypeVar
 
 from py_ci_shared._core.lockstep import SharedPass
+from py_ci_shared._core.packed import FileFacts
 from py_ci_shared._core.perfile import FileCheck, checked_per_file, run_check
 from py_ci_shared._core.scan import ParsedFile, ScanResult
-
-from tests.test_meta._one_pass import keeping_no_trees
 
 _T = TypeVar("_T")
 
@@ -41,19 +40,18 @@ def file_check(
     fails the check, or with ``skip_unparsed`` is left out of the result.
     """
     listed = list(files())
-    found: dict = {}
+    found: FileFacts = FileFacts(listed)  # packed: a hundred checks hold theirs until the walk is over
 
     def visit(parsed: ParsedFile) -> None:
         """Check one file, keeping only what `check` returned."""
-        with keeping_no_trees():
-            found[parsed.path] = check(parsed)
+        found.note(parsed.path, check(parsed))
 
     def done(scan: ScanResult) -> Any:
         """Hand the per-file results to `finish` in listing order."""
         if not skip_unparsed:
             scan.check_unparsed()
-        in_order = {path: found[path] for path in listed if path in found}
-        return in_order if finish is None else finish(in_order)
+        found.leave_out(problem.path for problem in scan.unparsed)
+        return found if finish is None else finish(found.as_dict())
 
     return FileCheck(listed, visit, done, min_files=0)
 
@@ -108,11 +106,11 @@ class _PassScan:
 
     def __init__(self, handle: Callable[[], Any]) -> None:
         self._handle = handle
+        self.shared_pass, self.check_name = handle.shared_pass, handle.check_name  # type: ignore[attr-defined]  # how the pass sees that a test uses this check
 
     def results(self) -> dict:
         """``{file: check(file)}`` for every file that parsed, in listing order."""
-        found: dict = self._handle()
-        return found
+        return dict(self._handle().as_dict())
 
 
 def pass_scan(files: Callable[[], Iterable[Path]], check: Callable[[Path], Any], *, skip_unparsed: bool = True) -> _PassScan:

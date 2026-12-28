@@ -578,7 +578,8 @@ repos:
       # 25 minutes), which no push hook can afford. CI runs it; the config/CI parity subset below runs at pre-push.
       - id: mlframe-meta-tests-static-only
         name: "mlframe meta-tests (static checks only — skip Hypothesis)"
-        entry: pytest tests/test_meta/ --no-cov -p no:randomly -q -x --deselect tests/test_meta/test_metric_invariants.py --deselect tests/test_meta/test_utility_fuzz.py --deselect tests/test_meta/test_config_round_trip.py
+        # One BLAS thread: numpy reserves about 225 MB for the buffers of the others, which no static check uses.
+        entry: bash -c 'OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest tests/test_meta/ --no-cov -p no:randomly -q -x --deselect tests/training/test_config_round_trip.py'
         language: system
         types: [python]
         pass_filenames: false

@@ -60,7 +60,7 @@ class TestAdaptiveCleanRam:
                 """Memory info."""
                 return self
 
-        monkeypatch.setattr(psutil, "Process", lambda: _FakeMem(1000 * 1024**2))
+        monkeypatch.setattr(psutil, "Process", lambda *pid: _FakeMem(1000 * 1024**2))
         monkeypatch.setattr(psutil, "virtual_memory", lambda: type("V", (), {"available": 32 * 1024**3})())
         assert should_clean_ram(baseline_rss_mb=990.0, df_size_mb=100.0) is False
 
@@ -75,7 +75,7 @@ class TestAdaptiveCleanRam:
                 self.rss = 2000 * 1024**2
                 return self
 
-        monkeypatch.setattr(psutil, "Process", lambda: _FakeMem())
+        monkeypatch.setattr(psutil, "Process", lambda *pid: _FakeMem())
         monkeypatch.setattr(psutil, "virtual_memory", lambda: type("V", (), {"available": 32 * 1024**3})())
         assert should_clean_ram(baseline_rss_mb=1000.0, df_size_mb=100.0) is True
 
@@ -90,7 +90,7 @@ class TestAdaptiveCleanRam:
                 self.rss = 1000 * 1024**2
                 return self
 
-        monkeypatch.setattr(psutil, "Process", lambda: _FakeMem())
+        monkeypatch.setattr(psutil, "Process", lambda *pid: _FakeMem())
         monkeypatch.setattr(psutil, "virtual_memory", lambda: type("V", (), {"available": 100 * 1024**2})())
         assert should_clean_ram(baseline_rss_mb=990.0, df_size_mb=500.0) is True
 

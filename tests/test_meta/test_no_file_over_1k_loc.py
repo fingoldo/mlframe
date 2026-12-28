@@ -16,6 +16,9 @@ from py_ci_shared.loc_budget import assert_no_new_oversized_file
 
 from ._scan_guard import assert_scanned_enough
 
+from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).resolve().parent / "_loc_over_1k_baseline.json"
 
@@ -133,8 +136,16 @@ BASELINE = Path(__file__).resolve().parent / "_loc_over_1k_baseline.json"
 # separate decision; the growth stays within the shared slack.
 
 
+def _scan_oversized() -> None:
+    """The shared gate; the files are listed when the pass starts, not at import."""
+    assert_no_new_oversized_file(repo_files(REPO_ROOT / "src" / "mlframe"), REPO_ROOT, BASELINE)
+
+
+_oversized = gates.add(_scan_oversized)
+
+
 def test_no_mlframe_file_exceeds_1k_loc() -> None:
     """No src/mlframe file is over the limit unless the baseline holds it, and none outgrows its ceiling."""
-    files = sorted((REPO_ROOT / "src" / "mlframe").rglob("*.py"))
+    files = repo_files(REPO_ROOT / "src" / "mlframe")
     assert_scanned_enough(len(files), "src/mlframe")
-    assert_no_new_oversized_file(files, REPO_ROOT, BASELINE)
+    _oversized()

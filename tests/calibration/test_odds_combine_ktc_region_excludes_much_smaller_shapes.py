@@ -9,7 +9,7 @@ from mlframe.calibration import _ktc_dispatch as kd
 
 def _region(monkeypatch, n=100_000, k=20):
     """The region the tuner emits when the GPU measures fastest."""
-    monkeypatch.setattr(kd, "measure_backend", lambda fn: 1.0 if "gpu" in getattr(fn, "__name__", "") else 5.0)
+    monkeypatch.setattr(kd, "measure_backend", lambda fn, **_kwargs: 1.0 if "gpu" in getattr(fn, "__name__", "") else 5.0)
     return kd._make_tuner(n, k)()[0]
 
 

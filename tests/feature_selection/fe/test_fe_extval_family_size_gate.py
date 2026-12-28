@@ -21,10 +21,10 @@ def _fit_calls(monkeypatch, max_cells):
     calls = {"exact": [], "floor": []}
     real_exact, real_floor = emit._apply_pair_family_gate, emit._apply_pair_family_floor
 
-    def exact(pair_batches, valid_pairs_perf, classes_y, n_bins, alpha=0.01):
+    def exact(pair_batches, valid_pairs_perf, classes_y, n_bins, alpha=0.01, **_kwargs):
         """Exact."""
         calls["exact"].append(sum(int(np.asarray(c).shape[1]) for _, c in pair_batches))
-        return real_exact(pair_batches, valid_pairs_perf, classes_y, n_bins, alpha)
+        return real_exact(pair_batches, valid_pairs_perf, classes_y, n_bins, alpha, **_kwargs)
 
     def floor(valid_pairs_perf, classes_y, n_bins, n_rows, k_total):
         """Floor."""

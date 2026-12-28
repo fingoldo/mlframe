@@ -147,3 +147,16 @@ def test_feature_names_restriction_honored_on_categorical_side_too():
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s", "--no-cov"])
+
+
+@pytest.mark.parametrize("restrict", [False, True])
+def test_max_features_in_log_limits_the_categorical_line_too(caplog, restrict):
+    """The limit of the drift report was not handed to the categorical half, whose log line always named up to ten features."""
+    names = [f"cat_{i}" for i in range(4)]
+    train = pd.DataFrame({name: ["a", "b"] * 200 for name in names})
+    shifted = pd.DataFrame({name: ["a"] * 380 + ["b"] * 20 for name in names})
+    with caplog.at_level("INFO", logger="mlframe.training.feature_drift_report"):
+        compute_feature_distribution_drift(train, shifted, shifted, feature_names=names if restrict else None, max_features_in_log=2)
+    lines = [record.getMessage() for record in caplog.records if "(PSI=" in record.getMessage()]
+    assert len(lines) == 1, lines
+    assert lines[0].count("(PSI=") == 2 and "+2 more" in lines[0], lines

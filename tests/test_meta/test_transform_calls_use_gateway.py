@@ -11,14 +11,15 @@ import ast
 from collections import Counter
 from pathlib import Path
 
-import mlframe
 import pytest
+from py_ci_shared._core import nodes_of, walk
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 from tests.test_meta._gates_pass import pass_scan, tree_of
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-_PKG = Path(mlframe.__file__).resolve().parent
+_PKG = PACKAGE_DIR
 _SCOPE = (_PKG / "training" / "composite", _PKG / "training" / "core")
 _OPS = frozenset({"fit", "forward", "inverse"})
 _TRANSFORM_NAMES = frozenset({"transform", "tr", "_t", "_transform", "bivariate", "unary", "tf", "chain_tf", "_tf"})
@@ -28,7 +29,7 @@ _SOURCES = frozenset({"get_transform", "TRANSFORMS_REGISTRY", "_TRANSFORMS_REGIS
 def _bound_transforms(func: ast.AST) -> set[str]:
     """Local names bound from ``get_transform(...)`` or a registry subscript inside ``func``."""
     out = set()
-    for node in ast.walk(func):
+    for node in walk(func):
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             v = node.value
             src = v.func if isinstance(v, ast.Call) else (v.value if isinstance(v, ast.Subscript) else None)
@@ -41,9 +42,9 @@ def _bound_transforms(func: ast.AST) -> set[str]:
 def bare_calls(tree: ast.Module) -> list[tuple[str, str, int]]:
     """``(function, op, line)`` for every bare ``<transform>.fit/forward/inverse(...)`` call."""
     out = []
-    for func in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+    for func in (n for n in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef)):
         names = _TRANSFORM_NAMES | _bound_transforms(func)
-        for node in ast.walk(func):
+        for node in walk(func):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _OPS
                     and isinstance(node.func.value, ast.Name) and node.func.value.id in names):
                 out.append((func.name, node.func.attr, node.lineno))
@@ -52,7 +53,7 @@ def bare_calls(tree: ast.Module) -> list[tuple[str, str, int]]:
 
 def _files() -> list:
     """The composite and core modules that must use the gateway."""
-    return [path for root in _SCOPE for path in sorted(root.rglob("*.py")) if "_benchmarks" not in path.parts and path.name != "_call_gateway.py"]
+    return [path for root in _SCOPE for path in repo_files(root) if "_benchmarks" not in path.parts and path.name != "_call_gateway.py"]
 
 
 def _calls_in_file(path: Path) -> list[tuple[str, str, int]] | None:

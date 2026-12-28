@@ -73,7 +73,7 @@ def _raw_probe(monkeypatch, tail_verdict: bool, y_cont):
 
     n = 50
     monkeypatch.setattr(P, "_gpu_quantile_bin_codes", lambda arr, qs: (np.zeros((1, n), dtype=np.int64), 2))
-    monkeypatch.setattr(O, "resident_operand", lambda arr, key: arr)
+    monkeypatch.setattr(O, "resident_operand", lambda arr, key, **_kwargs: arr)
     monkeypatch.setattr(R, "raw_retains_signal_given_genuine_children", lambda **k: True)
     seen: list = []
 

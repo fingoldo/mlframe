@@ -63,9 +63,9 @@ def test_metadata_loader_unpickles_the_verified_bytes_when_the_file_is_swapped(t
     _write_with_sidecar(f, pickle.dumps({"which": "verified"}))
     real_verify = loader.verify_sidecar_payload
 
-    def verify_then_swap(path, payload):
+    def verify_then_swap(path, payload, **_kwargs):
         """Verify then swap."""
-        ok = real_verify(path, payload)
+        ok = real_verify(path, payload, **_kwargs)
         f.write_bytes(pickle.dumps({"which": "swapped"}))
         return ok
 

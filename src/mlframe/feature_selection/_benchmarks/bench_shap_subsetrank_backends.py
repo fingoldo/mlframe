@@ -54,7 +54,7 @@ def main():
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_gpu import brute_force_top_n_gpu, gpu_available
 
         gpu_on = gpu_available()
-    except Exception as exc:  # cupy import segfault-guarded by isolation; here just record absence
+    except Exception as exc:  # probe-ok: recorded in the report of this run, which nothing reads back
         logger.debug("gpu_available() probe failed: %s", exc)
         gpu_on, brute_force_top_n_gpu = False, cast(Any, None)
         print("GPU unavailable:", exc)

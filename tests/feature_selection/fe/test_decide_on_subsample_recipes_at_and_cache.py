@@ -27,7 +27,7 @@ def test_recipes_at_keeps_the_family_layout(monkeypatch):
     n = 2000
     X = pd.DataFrame({"a": rng.standard_normal(n), "b": rng.standard_normal(n)})
     y = rng.integers(0, 2, n)
-    monkeypatch.setattr("mlframe.feature_selection.filters.engineered_recipes.apply_recipe", lambda r, X_: np.asarray(X_["a"]) * 2.0)
+    monkeypatch.setattr("mlframe.feature_selection.filters.engineered_recipes.apply_recipe", lambda r, X_, **_kwargs: np.asarray(X_["a"]) * 2.0)
     out = H.fe_decide_on_subsample(_family([]), X, y, subsample_n=500, subsample_seed=0, recipes_at=2)
     X_aug, appended, recipes, scores = out
     assert len(X_aug) == n and "e1" in X_aug.columns
@@ -41,7 +41,7 @@ def test_the_shared_subsample_is_gathered_once_and_families_do_not_share_mutatio
     X = pd.DataFrame({"a": rng.standard_normal(n), "b": rng.standard_normal(n)})
     y = rng.integers(0, 2, n)
     idx = np.sort(rng.choice(n, 400, replace=False)).astype(np.int64)
-    monkeypatch.setattr("mlframe.feature_selection.filters.engineered_recipes.apply_recipe", lambda r, X_: np.asarray(X_["a"]) * 2.0)
+    monkeypatch.setattr("mlframe.feature_selection.filters.engineered_recipes.apply_recipe", lambda r, X_, **_kwargs: np.asarray(X_["a"]) * 2.0)
     gathers = []
     import mlframe.feature_selection.filters._fe_frame_ops as ops
 
@@ -51,6 +51,7 @@ def test_the_shared_subsample_is_gathered_once_and_families_do_not_share_mutatio
     H.fe_decide_on_subsample(_family(seen), X, y, shared_subsample_idx=idx, recipes_at=2)
     H.fe_decide_on_subsample(_family(seen), X, y, shared_subsample_idx=idx, recipes_at=2)
     assert len(gathers) == 1
+    assert len(seen) == 2
     assert all("e1" not in f.columns for f in seen)
 
 

@@ -104,13 +104,12 @@ def score_pairs_from_prepass_arrays(
     a_main, a_zero = np.flatnonzero(admit), np.flatnonzero(z_admit)
     a_pos = np.concatenate((pos[a_main], z_pos[a_zero]))
     a_ref = np.concatenate((a_main, -1 - a_zero))
-    counter = vars_usage_counter
     for r in a_ref[np.argsort(a_pos, kind="stable")].tolist():
         pair, pair_mi = (eligible[r], pmi_l[r]) if r >= 0 else (zero[-1 - r][1], zero[-1 - r][2])
         a, b = pair
-        prospective_pairs[(pair, pair_mi)] = counter[a] + counter[b]
-        counter[a] += 1
-        counter[b] += 1
+        prospective_pairs[(pair, pair_mi)] = vars_usage_counter[a] + vars_usage_counter[b]
+        vars_usage_counter[a] += 1
+        vars_usage_counter[b] += 1
 
     # rejections in scan order, as columns
     r_prev, r_maxt, r_zero = np.flatnonzero(rej_prev), np.flatnonzero(rej_maxt), np.flatnonzero(~z_admit)

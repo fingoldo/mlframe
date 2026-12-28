@@ -116,7 +116,7 @@ def test_a_refused_vram_cushion_returns_none_without_allocating(monkeypatch):
     """The design is the minimal operand (nothing to stream), so a refused cushion declines before the allocation and the caller's loop decides."""
     import mlframe.feature_selection.filters._fe_gpu_vram as V
 
-    monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda nbytes: False)
+    monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: False)
     assert build_basis_fused(cp, "hermite", cp.zeros(100, dtype=cp.float32), 4) is None
 
 

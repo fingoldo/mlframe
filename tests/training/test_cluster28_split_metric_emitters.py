@@ -7,7 +7,7 @@ def _capture(monkeypatch):
     """Replace the metrics computation with a recorder of its keyword arguments."""
     calls = []
 
-    def fake(**kwargs):
+    def fake(*_args, **kwargs):
         """Record the call."""
         calls.append(kwargs)
         return "result"

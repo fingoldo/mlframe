@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import torch
-import torch.nn as nn
 from sklearn.datasets import make_regression
 from sklearn.model_selection import train_test_split
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("lightning")
+from torch import nn
 
 
 @pytest.fixture

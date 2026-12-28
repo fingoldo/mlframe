@@ -21,9 +21,11 @@ from pathlib import Path
 
 import orjson
 import pytest
+from py_ci_shared._core import child_nodes
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
@@ -62,7 +64,7 @@ def _unprotected_treeexplainer_lines(tree: ast.Module) -> list[int]:
             protected = True
         if _is_tree_explainer_call(node) and not protected:
             out.append(node.lineno)
-        for child in ast.iter_child_nodes(node):
+        for child in child_nodes(node):
             walk(child, protected)
 
     walk(tree, protected=False)
@@ -71,7 +73,7 @@ def _unprotected_treeexplainer_lines(tree: ast.Module) -> list[int]:
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(_TESTS_DIR.rglob("test_*.py"))
+    return repo_files(_TESTS_DIR, "test_*.py")
 
 
 def _files() -> list:

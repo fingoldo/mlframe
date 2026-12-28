@@ -53,7 +53,7 @@ def test_gathered_block_equals_the_per_column_take_over_several_groups(monkeypat
 
     rng = np.random.default_rng(0)
     cols = [cp.asarray(rng.standard_normal(3000).astype(np.float32)) for _ in range(150)]
-    monkeypatch.setattr(store, "frame_columns", lambda columns, dt, tags, lookup_only=False: cols)
+    monkeypatch.setattr(store, "frame_columns", lambda columns, dt, tags, lookup_only=False, **_kwargs: cols)
     monkeypatch.setattr(A, "_device_block_wanted", lambda n: True)
     idx = rng.integers(0, 3000, 500)
     got = A._gathered_device_block([None] * 150, [object()] * 150, idx)

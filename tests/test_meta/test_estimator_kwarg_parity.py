@@ -12,17 +12,15 @@ family or a new ``<flavor>_kwargs`` field forces wiring or an explicit skip — 
 
 from __future__ import annotations
 
-import inspect
 import re
-from pathlib import Path
+from typing import NamedTuple
 
 import pytest
-from pydantic import BaseModel
 
-import mlframe
-from mlframe.training import configs as configs_module
+from tests.test_meta._declared import ConfigClass, config_classes
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+from tests.test_meta._gates_pass import add_scan, universal_newlines
+from tests.test_meta._production_text import production_files
 
 # Field name pattern: ``<estimator>_kwargs``. Excludes generic names like ``fit_params`` / ``init_params`` (these aren't estimator-family-specific).
 _FLAVOR_KWARGS_RE = re.compile(r"^[a-z]+_kwargs$")
@@ -36,46 +34,48 @@ _KNOWN_INDIRECT_KWARGS: dict[str, str] = {
 _USER_DEFERRED_KWARGS: dict[str, str] = {}
 
 
-def _consumer_corpus() -> str:
-    """Returns ``'\n'.join(chunks)`` (after 2 setup steps)."""
-    chunks: list[str] = []
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if py.resolve() == Path(configs_module.__file__).resolve():
-            continue
-        if "test" in py.parts or "__pycache__" in py.parts:
-            continue
-        try:
-            chunks.append(py.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-    return "\n".join(chunks)
-
-
-def _flavor_kwargs_fields() -> list[tuple[type[BaseModel], str]]:
+def _flavor_kwargs_fields() -> list[tuple[ConfigClass, str]]:
     """Every ``<flavor>_kwargs`` field across every config class."""
-    out: list[tuple[type[BaseModel], str]] = []
-    for _, obj in inspect.getmembers(configs_module, inspect.isclass):
-        if not (issubclass(obj, BaseModel) and obj is not BaseModel):
-            continue
-        if obj.__module__ not in {
-            configs_module.__name__,
-            f"{configs_module.__package__}._preprocessing_configs",
-            f"{configs_module.__package__}._model_configs",
-            f"{configs_module.__package__}._training_runtime_configs",
-            f"{configs_module.__package__}._composite_target_discovery_config",
-            f"{configs_module.__package__}._reporting_configs",
-            f"{configs_module.__package__}._configs_base",
-            f"{configs_module.__package__}._feature_selection_config",
-        }:
-            continue
-        for field_name in obj.model_fields:
-            if _FLAVOR_KWARGS_RE.match(field_name):
-                out.append((obj, field_name))
-    return out
+    return [(cls, name) for cls in config_classes() for name in cls.model_fields if _FLAVOR_KWARGS_RE.match(name)]
 
 
-def _is_routed(field_name: str, corpus: str) -> bool:
-    """True if ``field_name`` reaches an estimator constructor.
+class _Uses(NamedTuple):
+    """How often the production source uses one field in each of the ways that matter to :func:`_is_routed`."""
+
+    splats: int = 0  # ``**field`` and ``....update(field)``
+    reads: int = 0  # ``field.get(`` and ``field[``
+    attributes: int = 0  # ``.field``
+
+
+_ANY_SPLAT = ""  # the entry that counts the splats of any name
+
+
+def _uses_in(source: str) -> dict[str, _Uses]:
+    """The uses of every ``<flavor>_kwargs`` field that one module names."""
+    uses = {_ANY_SPLAT: _Uses(splats=len(re.findall(r"\*\*[A-Za-z_]\w*", source)))}
+    for name in {name for _, name in _flavor_kwargs_fields() if name in source}:
+        uses[name] = _Uses(
+            splats=source.count(f"**{name}") + len(re.findall(rf"\.update\(\s*{name}\s*\)", source)),
+            reads=len(re.findall(rf"\b{name}(?:\.get\(|\[)", source)),
+            attributes=source.count(f".{name}"),
+        )
+    return uses
+
+
+def _summed(by_file: dict) -> dict[str, _Uses]:
+    """The uses of all modules together."""
+    total: dict[str, _Uses] = {}
+    for uses in by_file.values():
+        for name, one in uses.items():
+            total[name] = _Uses(*map(sum, zip(total.get(name, _Uses()), one)))
+    return total
+
+
+_kwargs_uses = add_scan(production_files, lambda parsed: _uses_in(universal_newlines(parsed.source)), _summed)
+
+
+def _is_routed(uses: _Uses) -> bool:
+    """True if a field with these ``uses`` reaches an estimator constructor.
 
     Patterns recognised:
       ``**field_name``                — flat kwargs splat into a constructor
@@ -97,37 +97,28 @@ def _is_routed(field_name: str, corpus: str) -> bool:
     Bare attribute access ``.field_name`` alone is NOT enough — the field must demonstrably reach a constructor. (Matches the audit's intent:
     ``cb_fit_params`` showing up in a comment doesn't prove the params reach CatBoost.)
     """
-    if f"**{field_name}" in corpus:
-        return True
-    if re.search(rf"\.update\(\s*{re.escape(field_name)}\s*\)", corpus):
-        return True
-    # Nested-dict pattern: field_name.get(...) or field_name[...]. Require ≥2 distinct ``.get(...)`` / ``[...]`` reads to avoid matching a single boilerplate
-    # "`field_name.get("x", default)`" that doesn't really wire the user's value through.
-    get_hits = len(re.findall(rf"\b{re.escape(field_name)}\.get\(", corpus))
-    bracket_hits = len(re.findall(rf"\b{re.escape(field_name)}\[", corpus))
-    if get_hits + bracket_hits >= 2:
+    # Two reads at least: a single boilerplate `field_name.get("x", default)` does not wire the user's value through.
+    if uses.splats or uses.reads >= 2:
         return True
     # Extract-then-splat: ``cfg.field_name`` extracted into a local that's later ``**``-splatted. Two-pass approximation: any ``.field_name`` plus any ``**<local>``
     # in the corpus means *some* extract-and-splat pipeline could exist. Brittle but correct on observed mlframe patterns.
-    if f".{field_name}" in corpus and re.search(r"\*\*[A-Za-z_]\w*", corpus):
-        return True
-    return False
+    return bool(uses.attributes and _kwargs_uses()[_ANY_SPLAT].splats)
 
 
 def test_every_estimator_kwarg_routes_to_a_constructor():
     """Every estimator kwarg routes to a constructor."""
-    corpus = _consumer_corpus()
+    uses = _kwargs_uses()
     fields = _flavor_kwargs_fields()
     assert fields, "no <flavor>_kwargs fields found — class enumeration broken or naming convention changed (test should be updated)."
 
     unrouted: list[tuple[str, str]] = []
     for cls, field_name in fields:
-        qualified = f"{cls.__name__}.{field_name}"
+        qualified = f"{cls.name}.{field_name}"
         if qualified in _KNOWN_INDIRECT_KWARGS:
             continue
         if qualified in _USER_DEFERRED_KWARGS:
             continue
-        if not _is_routed(field_name, corpus):
+        if not _is_routed(uses.get(field_name, _Uses())):
             unrouted.append((qualified, field_name))
 
     if unrouted:

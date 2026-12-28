@@ -9,7 +9,7 @@ from mlframe.feature_selection._benchmarks.fs_hybrid import _arms, _real_beds, r
 def _patch(monkeypatch, ran):
     """One tiny bed, a three-arm roster, and a run_grid that records its roster instead of running."""
     monkeypatch.setattr(_real_beds, "real_bed_scenarios", lambda include_ineligible=False: [("bed", lambda seed: (np.zeros((5, 4)), np.zeros(5)))])
-    monkeypatch.setattr(_arms, "build_arm_roster", lambda width, random_state=0: {"oracle-informative": object, "all-features": object, "random-1": object})
+    monkeypatch.setattr(_arms, "build_arm_roster", lambda width, random_state=0, **_kwargs: {"oracle-informative": object, "all-features": object, "random-1": object})
 
     def fake_run_grid(**kwargs):
         """Record the roster and report one executed cell."""

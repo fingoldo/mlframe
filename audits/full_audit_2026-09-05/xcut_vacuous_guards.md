@@ -335,7 +335,7 @@ taken for all of them today; hence P3, and hence a LEAD rather than a confirmed 
 explicit exemption set, the way `_GFNO_EXEMPT` is already used at line 344 of the same file.
 
 ### VG-15 [P3] narrowed-except-check-unpinned
-**File:** tests/test_meta/test_swallowed_failures_are_audible.py:122
+**File:** tests/feature_selection/contracts/test_swallowed_failures_are_audible.py:122
 
 **Summary:** `test_the_except_is_narrowed` filters AST handlers to those returning the literal
 `"hermite"`, then asserts each does not catch bare `Exception`.
@@ -399,7 +399,7 @@ signalling the degenerate input. Not traced to a real caller, so a LEAD.
 | VG-12 | P3 | tests/training/test_base_leakage_guard.py:60 | 2 | LEAD (sibling mitigates) |
 | VG-13 | P3 | ~25 sites, mrmr/biz_val FE families | 2 | LEAD (systemic shape, incidental mitigation) |
 | VG-14 | P3 | tests/feature_selection/contracts/test_fs_selector_contract.py:286 | 4 | LEAD (safe today via SelectorMixin) |
-| VG-15 | P3 | tests/test_meta/test_swallowed_failures_are_audible.py:122 | 3 | LEAD (sibling mitigates) |
+| VG-15 | P3 | tests/feature_selection/contracts/test_swallowed_failures_are_audible.py:122 | 3 | LEAD (sibling mitigates) |
 | VG-16 | P3 | src/mlframe/training/composite/discovery/_fit_temporal.py:36-38 | 6 | LEAD (production, no caller traced) |
 | VG-17 | P3 | src/mlframe/preprocessing/missing_indicator_pairing.py:76 | 6 | LEAD (production, no caller traced) |
 

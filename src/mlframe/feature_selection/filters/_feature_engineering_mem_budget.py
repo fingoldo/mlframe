@@ -342,8 +342,10 @@ def _decide_hoist_shared_buffer(
     # A buffer whose whole peak footprint is small beside the free RAM fits whatever the relative budget says: with free RAM just under the reserve (2.9 of 3 GiB on an 8 GiB host) the budget
     # is 0, and the 150 MB peak of the pair-candidate buffer of a 10000-row fit was declined into the blocked recompute in about half of the fits (28 -> 52 s). The disable knobs (a ratio
     # of 0) still decline.
+    # The share only caps what counts as small; the room is checked in bytes (available > 2 * peak) and a refusal costs a recompute.
     _tiny_peak = int(buffer_bytes) * (_fe_hoist_headroom_overhead() if overhead_aware else 1) * max(1, int(n_workers))
-    if _tiny_peak <= max(_FE_TINY_BUFFER_BYTES, int(_FE_SMALL_SHARE_OF_FREE * available)) and available > 2 * _tiny_peak and budget_ratio > 0.0 and _get_live("_FE_BUFFER_RAM_BUDGET_RATIO") > 0.0:
+    _small = max(_FE_TINY_BUFFER_BYTES, int(_FE_SMALL_SHARE_OF_FREE * available))  # share-ok: caps what counts as small; the bytes are checked on the next line
+    if _tiny_peak <= _small and available > 2 * _tiny_peak and budget_ratio > 0.0 and _get_live("_FE_BUFFER_RAM_BUDGET_RATIO") > 0.0:
         logger.debug("_can_hoist_shared_buffer: buffer_bytes=%d, peak %d within the tiny-buffer allowance (available=%d) -- hoisting.", buffer_bytes, _tiny_peak, available)
         return True, buffer_bytes, available
     if overhead_aware:

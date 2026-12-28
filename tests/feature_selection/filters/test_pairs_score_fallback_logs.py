@@ -130,7 +130,7 @@ def test_resident_operand_table_build_failure_warns(monkeypatch, caplog):
     from mlframe.feature_selection.filters import _gpu_resident_fe, _gpu_resident_materialise
     from mlframe.feature_selection.filters._feature_engineering_pairs import _pairs_setup as mod
 
-    def _fill(*args):
+    def _fill(*args, **_kwargs):
         """Record one operand so the resident build is attempted."""
         args[6][("v", "u")] = 0
 

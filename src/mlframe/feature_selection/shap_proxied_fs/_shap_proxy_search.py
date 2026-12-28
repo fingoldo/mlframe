@@ -256,7 +256,7 @@ def _resolve_brute_force_n_chunks() -> int:
         val = max(8, 2 * int(get_num_threads()))
     except Exception as e:
         logger.warning("numba.get_num_threads() failed, using the default 8: %s", e)
-        val = 8
+        return 8
     _brute_force_n_chunks_cache = val
     return val
 

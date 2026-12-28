@@ -22,9 +22,11 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared.drifted_duplicate_functions import find_drifted_duplicate_functions
+
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -57,7 +59,7 @@ KNOWN_DUPLICATE_GROUPS = {
     # shared shape is argparse boilerplate, and a common helper would have to take every flag definition as a parameter.
     "main": "DELIBERATE: per-tool CLI entry points sharing only argparse boilerplate",
     "render": "DELIBERATE: the calibration_params and fs_params generators each render their own table schema to its own module text",
-    # DELIBERATE -- the compile points of the GPU kernels. tests/test_meta/test_cuda_kernel_register_pressure.py and the offline per-arch test resolve each registered kernel by
+    # DELIBERATE -- the compile points of the GPU kernels. tests/feature_selection/gpu/test_cuda_kernel_register_pressure.py and the offline per-arch test resolve each registered kernel by
     # ``module.attribute`` through a factory ``kernel(cp, real)`` / ``kernel_<stage>(cp, real)`` / ``_kernel`` that compiles THAT module's own source for the given dtype; the factories
     # share only the get-or-compile-under-a-lock shape, the source, the entry name, the build options and the cache key differ per module, so a common helper would take all four.
     "kernel": "DELIBERATE: registry compile point of each kernel module (register-pressure and offline per-arch tests resolve module.kernel); only the cache shape is shared",
@@ -91,16 +93,7 @@ KNOWN_DUPLICATE_GROUPS = {
 INTERPRETER_SENSITIVE = {"__dir__", "__getattr__", "_run_sweep"}
 
 
-def _scan_drifted_gate():
-    """Call the shared gate; registered for the shared pass."""
-    from py_ci_shared.drifted_duplicate_functions import assert_no_drifted_duplicate_functions, find_drifted_duplicate_functions
-
-    reported = {g.name for g in find_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))}
-    allow = [name for name in KNOWN_DUPLICATE_GROUPS if name in reported or name not in INTERPRETER_SENSITIVE]
-    assert_no_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"), allow=allow)
-
-
-_drifted_gate = gates.add(_scan_drifted_gate)
+_drifted_found = gates.add(find_drifted_duplicate_functions, [REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
 
 
 def test_no_new_drifted_duplicate_functions():
@@ -109,17 +102,8 @@ def test_no_new_drifted_duplicate_functions():
     `_benchmarks` and the frozen `_cpx36_baseline` are excluded: a frozen copy is meant to keep the shape it
     was frozen with, which is the entire point of comparing against it.
     """
-    _drifted_gate()
-
-
-def _scan_drifted_found():
-    """Call the shared gate; registered for the shared pass."""
-    from py_ci_shared.drifted_duplicate_functions import find_drifted_duplicate_functions
-
-    return find_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
-
-
-_drifted_found = gates.add(_scan_drifted_found)
+    new = [str(group) for group in _drifted_found() if group.name not in KNOWN_DUPLICATE_GROUPS]
+    assert not new, "near-identical copies that drifted apart; import one of them, or record the name with the reason:\n" + "\n".join(new)
 
 
 def test_the_recorded_groups_still_exist():

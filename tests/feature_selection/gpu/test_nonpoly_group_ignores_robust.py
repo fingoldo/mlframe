@@ -18,10 +18,10 @@ def test_one_nonpoly_launch_group_and_same_cells(monkeypatch) -> None:
     calls = []
     real = rb.nonpoly_block_gpu
 
-    def spy(c, m, basis, degrees):
+    def spy(c, m, basis, degrees, **_kwargs):
         """Record the width of each call."""
         calls.append(int(m.shape[1]))
-        return real(c, m, basis, degrees)
+        return real(c, m, basis, degrees, **_kwargs)
 
     monkeypatch.setattr(rb, "nonpoly_block_gpu", spy)
     cand, meta = rb._gpu_evaluate_basis_matrix(cp, M, ["fourier"] * 6, [1, 2, 3], robust_axis=True)

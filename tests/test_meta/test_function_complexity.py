@@ -8,13 +8,14 @@ today, each a tracked refactor in audits/implemented/full_audit_2026-09-20/compl
 
 from __future__ import annotations
 
-from tests.test_meta._scan_guard import assert_scanned_enough
-
 from pathlib import Path
 
-import pytest
+from py_ci_shared._core.perfile import FileCheck, checked_per_file, run_check
+from py_ci_shared.function_complexity import assert_complexity_does_not_grow, function_complexities, write_complexity_baseline
 
-pytest.importorskip("ruff")
+from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
+from tests.test_meta._scan_guard import assert_scanned_enough
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).resolve().parent / "_function_complexity_baseline.json"
@@ -23,20 +24,30 @@ LIMIT = 15  # mandatory gate; the target steps 15 -> 10 (see pyproject [tool.ruf
 
 def _src_files() -> list[Path]:
     """Production modules, minus frozen bench copies (the same set the function-length ratchet measures)."""
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts and "_cpx36_baseline" not in p.parts)
+    files = sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts and "_cpx36_baseline" not in p.parts)
     assert_scanned_enough(len(files), "src")
     return files
 
 
-def test_functions_do_not_get_more_complex(request):
-    """No function grows more complex than its baseline, and new ones stay under the limit."""
-    from py_ci_shared.function_complexity import assert_complexity_does_not_grow
+def _complexity_check() -> FileCheck:
+    """The per-file form of :func:`_scan_complexity`."""
+    return assert_complexity_does_not_grow.per_file(_src_files(), REPO_ROOT, BASELINE, limit=LIMIT, min_functions=5000)
 
-    assert_complexity_does_not_grow(_src_files(), REPO_ROOT, BASELINE, limit=LIMIT, min_functions=5000, request=request)
+
+@checked_per_file(_complexity_check)
+def _scan_complexity() -> None:
+    """Run the ratchet by itself."""
+    run_check(_complexity_check())
+
+
+_complexity = gates.add(_scan_complexity)
+
+
+def test_functions_do_not_get_more_complex():
+    """No function grows more complex than its baseline, and new ones stay under the limit."""
+    _complexity()
 
 
 def regenerate_baseline(path: Path = BASELINE) -> None:
     """Rewrite the complexity ceilings from the current tree. Called by ``regen_baselines.py``."""
-    from py_ci_shared.function_complexity import function_complexities, write_complexity_baseline
-
     write_complexity_baseline(path, function_complexities(_src_files(), REPO_ROOT, limit=LIMIT)[0])

@@ -210,7 +210,7 @@ def pareto_front_(self, metric: str = "jaccard") -> list:
             pts.append({"n": int(n), "mean": float(m), "stability": float(stab_curve.get(int(n), np.nan))})
     if not pts:
         return []
-    have_stab = all(np.isfinite(p["stability"]) for p in pts)
+    has_stab = all(np.isfinite(p["stability"]) for p in pts)
     front = []
     for a in pts:
         dominated = False
@@ -218,8 +218,8 @@ def pareto_front_(self, metric: str = "jaccard") -> list:
             if b is a:
                 continue
             ge_mean = b["mean"] >= a["mean"]; le_n = b["n"] <= a["n"]
-            ge_stab = (b["stability"] >= a["stability"]) if have_stab else True
-            strict = (b["mean"] > a["mean"]) or (b["n"] < a["n"]) or (have_stab and b["stability"] > a["stability"])
+            ge_stab = (b["stability"] >= a["stability"]) if has_stab else True
+            strict = (b["mean"] > a["mean"]) or (b["n"] < a["n"]) or (has_stab and b["stability"] > a["stability"])
             if ge_mean and le_n and ge_stab and strict:
                 dominated = True; break
         if not dominated:
@@ -247,7 +247,7 @@ def pareto_knee_(self, metric: str = "jaccard") -> int:
         return int(front[0]["n"])
     means = np.array([p["mean"] for p in front]); ns = np.array([p["n"] for p in front], dtype=float)
     stabs = np.array([p["stability"] for p in front])
-    have_stab = all_finite(stabs)
+    has_stab = all_finite(stabs)
     def _nrm(v, maximize):
         """Min-max normalise ``v`` to [0, 1]; inverted when ``maximize`` is False so every axis becomes "higher is closer to ideal". Constant ``v`` maps to all-zeros (no preference)."""
         lo, hi = np.min(v), np.max(v)
@@ -255,7 +255,7 @@ def pareto_knee_(self, metric: str = "jaccard") -> int:
         return u if maximize else (1.0 - u)
     # distance to ideal (mean=1, n=0->normalised 1 for "fewest", stability=1)
     dist = (1 - _nrm(means, True)) ** 2 + (1 - _nrm(ns, False)) ** 2
-    if have_stab:
+    if has_stab:
         dist = dist + (1 - _nrm(stabs, True)) ** 2
     return int(front[int(np.argmin(dist))]["n"])
 

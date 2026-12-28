@@ -122,7 +122,7 @@ def test_a_frame_the_store_cannot_hold_skips_the_column_comparison(monkeypatch):
     compared = []
     real = store.matches_frame
     monkeypatch.setattr(store, "matches_frame", lambda *a: (compared.append(1), real(*a))[1])
-    monkeypatch.setattr(store, "frame_fits", lambda *a: False)
+    monkeypatch.setattr(store, "frame_fits", lambda *a, **_kwargs: False)
     assert store.device_block_rows(host[:, 2:7]) is None
     assert compared == []
     monkeypatch.undo()

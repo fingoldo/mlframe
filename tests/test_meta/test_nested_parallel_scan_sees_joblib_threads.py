@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mlframe._nested_parallel_scan import Package
+from tests.test_meta._repo_files import PACKAGE_DIR, module_from_file
+
+Package = module_from_file(PACKAGE_DIR / "_nested_parallel_scan.py").Package
 
 _SOURCE = """\
 from joblib import Parallel, delayed

@@ -8,6 +8,7 @@ recorded in ``_heavy_training_baseline.json`` with their count, which may only s
 
 from __future__ import annotations
 
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
@@ -15,8 +16,9 @@ import orjson
 from pathlib import Path
 import pytest
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
@@ -44,9 +46,9 @@ def direct_suite_trainings(tree: ast.Module) -> list[str]:
     A suite call inside ``pytest.raises`` is an error-path probe that never reaches training, so it is not counted.
     """
     out = []
-    for func in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")):
-        nodes = list(ast.walk(func))
-        probes = {id(c) for w in nodes if _is_raises_block(w) for c in ast.walk(w)}
+    for func in (n for n in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef) if n.name.startswith("test_")):
+        nodes = list(walk(func))
+        probes = {id(c) for w in nodes if _is_raises_block(w) for c in walk(w)}
         if any(_is_trainer_call(c) and id(c) not in probes for c in nodes):
             out.append(func.name)
     return out
@@ -54,7 +56,7 @@ def direct_suite_trainings(tree: ast.Module) -> list[str]:
 
 def _files() -> list:
     """The files this check reads."""
-    files = sorted(_TESTS_DIR.rglob("test_*.py"))
+    files = repo_files(_TESTS_DIR, "test_*.py")
     assert_scanned_enough(len(files), str(_TESTS_DIR), minimum=20)
     return [path for path in files if "__pycache__" not in path.parts]
 

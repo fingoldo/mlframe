@@ -22,6 +22,7 @@ from sklearn.exceptions import NotFittedError
 from sklearn.utils.metaestimators import available_if
 # has_fit_parameter is sklearn's canonical "does this estimator's fit accept <param>" check.
 from sklearn.utils.validation import check_is_fitted, has_fit_parameter as _sk_has_fit_parameter
+from mlframe.utils.call_signature import callable_accepts_param
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -35,8 +36,6 @@ def _model_fit_accepts_sample_weight(model: Any) -> bool:
     sample_weight support" and the model was silently re-fit UNWEIGHTED -- dropping the weighting the caller asked for AND hiding the real error. Gating on the
     declared signature swallows only the genuine "this fit has no sample_weight parameter" case and lets every real error propagate.
     """
-    import inspect
-
     try:
         return bool(_sk_has_fit_parameter(model, "sample_weight"))
     except Exception as e:  # pragma: no cover - defensive; fall through
@@ -44,15 +43,7 @@ def _model_fit_accepts_sample_weight(model: Any) -> bool:
     fit_fn = getattr(model, "fit", None)
     if fit_fn is None:
         return False
-    try:
-        params = inspect.signature(fit_fn).parameters
-    except (ValueError, TypeError) as _exc:
-        # Un-introspectable (builtin / C-extension): be permissive so we never silently drop weighting; a real "no such param" TypeError then surfaces.
-        logger.debug("_model_fit_accepts_sample_weight fell back to its default after %s", type(_exc).__name__)
-        return True
-    if "sample_weight" in params:
-        return True
-    return any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+    return callable_accepts_param(fit_fn, "sample_weight")
 
 
 def subset_to_fit_columns(X: Any, pp: Any) -> Any:

@@ -284,7 +284,7 @@ class TestRenderFailureStats:
         save_mod.reset_render_failure_stats()
 
         # Make matplotlib render explode; plotly still succeeds. Multi-backend DSL forces the thread path.
-        def _boom(self, spec):
+        def _boom(self, spec, **_kwargs):
             """Helper: Boom."""
             raise RuntimeError("synthetic render failure")
 

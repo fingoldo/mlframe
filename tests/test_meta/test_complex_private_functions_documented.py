@@ -23,9 +23,10 @@ import orjson
 
 import pytest
 
+from py_ci_shared._core import nodes_of
 from tests.test_meta._gates_pass import add_scan
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,7 +52,7 @@ def _undocumented_lines(file_path: Path) -> set[int]:
 
 def _undocumented_in(tree: ast.Module) -> set[int]:
     """:func:`_undocumented_lines` of an already parsed module."""
-    return {node.lineno for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node) is None}
+    return {node.lineno for node in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef) if ast.get_docstring(node) is None}
 
 
 def _private(findings: list[dict]) -> list[tuple[Path, int, str]]:

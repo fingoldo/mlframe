@@ -156,10 +156,10 @@ def test_resident_code_operand_remembers_the_same_array_and_sees_a_changed_one(m
     calls = []
     real = mod.resident_operand
 
-    def counting(host, role, dtype=None):
+    def counting(host, role, dtype=None, **_kwargs):
         """Count the uploads."""
         calls.append(role)
-        return real(host, role, dtype=dtype)
+        return real(host, role, dtype=dtype, **_kwargs)
 
     monkeypatch.setattr(mod, "resident_operand", counting)
     codes = np.arange(4000, dtype=np.int64) % 7
@@ -184,10 +184,10 @@ def test_resident_code_operand_uploads_of_two_threads_overlap(monkeypatch):
     inside = threading.Barrier(2, timeout=10.0)
     real = mod.resident_operand
 
-    def meeting(host, role, dtype=None):
+    def meeting(host, role, dtype=None, **_kwargs):
         """Wait for the other thread to be inside its upload too; a serialized upload breaks the barrier."""
         inside.wait()
-        return real(host, role, dtype=dtype)
+        return real(host, role, dtype=dtype, **_kwargs)
 
     monkeypatch.setattr(mod, "resident_operand", meeting)
     arrays = [np.arange(3000, dtype=np.int64) % 5, np.arange(3000, dtype=np.int64) % 9]

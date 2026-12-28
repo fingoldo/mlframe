@@ -30,7 +30,7 @@ from mlframe.training.configs import (
 from tests.training.shared import SimpleFeaturesAndTargetsExtractor
 
 
-def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False):
+def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False, **_kwargs):
     """Single-threaded zstd write that bypasses the multi-threaded ``flush of closed file`` quirk."""
     import dill  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
     import zstandard as zstd

@@ -182,7 +182,7 @@ def _self_check(dtype: np.dtype) -> bool:
                 ok = False
             if not ok:
                 logger.warning("fast quantile kernels differ from np.quantile for %s on this numpy; numpy serves", key)
-            _SELF_CHECK[key] = ok
+            _SELF_CHECK[key] = ok  # audit-exempt: sentinel_cached_as_answer -- a kernel that failed to build here would fail again, and each try costs a compile
         return _SELF_CHECK[key]
 
 

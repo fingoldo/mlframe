@@ -20,14 +20,15 @@ from pathlib import Path
 import orjson
 import pytest
 
-import mlframe
 
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._gates_pass import add_scan
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
 _BASELINE_PATH = Path(__file__).resolve().parent / "_fe_noop_copy_baseline.json"
 
@@ -68,7 +69,7 @@ def _return_contains_noop_copy(ret: ast.Return, param_names: set[str]) -> bool:
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(_FILTERS_DIR.rglob("*.py"))
+    return repo_files(_FILTERS_DIR)
 
 
 def _files() -> list:
@@ -95,13 +96,11 @@ def _build_offending_set() -> set[str]:
 def _noop_copy_sites(tree: ast.AST, rel: str) -> set[str]:
     """``{rel:lineno}`` for every no-op-copy return in one parsed module."""
     out: set[str] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
+    for node in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef):
         param_names = _param_names(node)
         if not param_names:
             continue
-        for sub in ast.walk(node):
+        for sub in walk(node):
             if isinstance(sub, ast.Return) and _return_contains_noop_copy(sub, param_names):
                 out.add(f"{rel}:{sub.lineno}")
     return out

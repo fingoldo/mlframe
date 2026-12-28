@@ -143,7 +143,7 @@ def test_A_dummy_baselines_respects_compute_valset_metrics_false(monkeypatch, co
     from mlframe.training.core import _phase_dummy_baselines as mod
 
     titles: list = []
-    monkeypatch.setattr(mod, "report_model_perf", lambda **kw: titles.append(kw["report_title"]))
+    monkeypatch.setattr(mod, "report_model_perf", lambda *_args, **kw: titles.append(kw["report_title"]))
     reporting = types.SimpleNamespace(compute_valset_metrics=compute_val, compute_testset_metrics=compute_test, plot_outputs=None, plot_dpi=None)
     metadata: dict = {}
     mod.run_dummy_baselines(**_dummy_baselines_kwargs(reporting, metadata))

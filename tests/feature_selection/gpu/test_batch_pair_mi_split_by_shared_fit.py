@@ -62,10 +62,10 @@ def test_the_wide_pairs_alone_reach_the_row_chunked_kernel_and_every_mi_equals_t
     seen: "list[int]" = []
     original = B.batch_pair_mi_cuda_row_chunked
 
-    def spy(factors_data, pair_a, *rest):
+    def spy(factors_data, pair_a, *rest, **_kwargs):
         """Record the number of pairs the slow kernel is asked for."""
         seen.append(int(pair_a.shape[0]))
-        return original(factors_data, pair_a, *rest)
+        return original(factors_data, pair_a, *rest, **_kwargs)
 
     monkeypatch.setattr(B, "batch_pair_mi_cuda_row_chunked", spy)
     got, _tag = B.dispatch_batch_pair_mi(data, pa, pb, nbins, y, freqs, force_backend)

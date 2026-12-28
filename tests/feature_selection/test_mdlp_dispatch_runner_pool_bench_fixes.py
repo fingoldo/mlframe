@@ -17,7 +17,7 @@ def test_10_f1_fit_b_keeps_shrinkage_m(monkeypatch) -> None:
 
     seen: list = []
 
-    def fake_oof_fit(kind, XA, ya, cols, seed=0, K=6, m=0.0):
+    def fake_oof_fit(kind, XA, ya, cols, seed=0, K=6, m=0.0, **_kwargs):
         """Record the m used."""
         seen.append(m)
         return np.zeros(3), {}

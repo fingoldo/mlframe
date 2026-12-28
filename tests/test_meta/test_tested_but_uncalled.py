@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import orjson
 import re
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+
+from py_ci_shared._core import nodes_of
+from tests.test_meta._repo_files import repo_files
 
 _ROOT = Path(__file__).resolve().parents[2]
 _UNCALLED = Path(__file__).resolve().parent / "_uncalled_functions_baseline.json"
@@ -17,22 +21,26 @@ _ACCEPTED = Path(__file__).resolve().parent / "_tested_but_uncalled_baseline.jso
 _GATE_MODULE = re.compile(r"gate|rerank|_filter|_per_group")
 
 
-def _test_text() -> str:
-    """Every test module's source, joined."""
-    return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in (_ROOT / "tests").rglob("test_*.py"))
+def _test_texts() -> Iterator[str]:
+    """Every test module's source, one at a time: joined they are over 100 MB."""
+    for path in repo_files(_ROOT / "tests", "test_*.py"):
+        yield path.read_text(encoding="utf-8", errors="replace")
 
 
-def _tested_but_uncalled(blob: str) -> set[str]:
+def _tested_but_uncalled(texts: Iterable[str]) -> set[str]:
     """Composite functions in the uncalled baseline whose name appears in a test."""
     raw = orjson.loads(_UNCALLED.read_text(encoding="utf-8"))
-    keys = list(raw) if isinstance(raw, (dict, list)) else []
-    names = set(re.findall(r"\b[A-Za-z_]\w*\b", blob))
-    return {k for k in keys if "/training/composite/" in k and k.split("::")[-1] in names}
+    keys = [k for k in (raw if isinstance(raw, (dict, list)) else []) if "/training/composite/" in k]
+    wanted = {k.split("::")[-1] for k in keys}
+    named: set[str] = set()
+    for text in texts:
+        named |= wanted.intersection(re.findall(r"\b[A-Za-z_]\w*\b", text))
+    return {k for k in keys if k.split("::")[-1] in named}
 
 
 def test_no_new_test_certifies_an_uncalled_composite_function():
     """Tested-but-uncalled composite functions are exactly the recorded ones; a fixed or wired entry must leave the list."""
-    found = _tested_but_uncalled(_test_text())
+    found = _tested_but_uncalled(_test_texts())
     accepted = set(_accepted())
     new, stale = sorted(found - accepted), sorted(accepted - found)
     assert not new, f"tests certify composite functions no production code calls; wire them in or record why: {new}"
@@ -56,7 +64,7 @@ def _docstring(key: str) -> str:
 
     path, _, name = key.partition("::")
     tree = ast.parse((_ROOT / path).read_text(encoding="utf-8"))  # one-parse-ok: one file named by an accepted entry
-    fn = next((n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name), None)
+    fn = next((n for n in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef) if n.name == name), None)
     return (ast.get_docstring(fn) or "") if fn else ""
 
 
@@ -70,8 +78,10 @@ def test_every_accepted_entry_carries_a_reason_and_gate_like_ones_a_specific_one
 
 def test_every_gate_module_has_an_importing_test():
     """Each discovery gate / rerank / filter / per-group module is imported by at least one test."""
-    blob = _test_text()
     mods = [p.stem for p in (_ROOT / "src/mlframe/training/composite/discovery").glob("*.py") if _GATE_MODULE.search(p.name)]
     assert len(mods) >= 5, f"only {len(mods)} gate modules matched; the pattern no longer fits the tree"
-    missing = [m for m in mods if not re.search(rf"discovery[./]{m}\b|discovery import [^\n]*\b{m}\b", blob)]
+    missing = mods
+    for text in _test_texts():
+        if "discovery" in text:
+            missing = [m for m in missing if not re.search(rf"discovery[./]{m}\b|discovery import [^\n]*\b{m}\b", text)]
     assert not missing, f"gate modules without an importing test: {missing}"

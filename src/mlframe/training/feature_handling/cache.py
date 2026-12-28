@@ -281,7 +281,7 @@ class FeatureCache:
             try:
                 avail = psutil.virtual_memory().available
             except Exception as e:  # pragma: no cover
-                logger.debug("psutil.virtual_memory() probe failed, treating as unbounded: %s", e)
+                log_throttle(logger, "feature_cache_ram_probe", logging.WARNING, "psutil.virtual_memory() probe failed, so ram_reserve_gb is not enforced: %s", e)
                 avail = float("inf")
             over_size = cache_size > ram_max_bytes
             under_reserve = avail < reserve_bytes

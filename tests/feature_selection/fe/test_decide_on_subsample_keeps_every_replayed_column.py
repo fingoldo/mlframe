@@ -25,7 +25,7 @@ def test_all_replayed_columns_reach_the_full_frame(monkeypatch):
         return out, recipes
 
     values = {nm: np.full(n, float(i + 1)) for i, nm in enumerate(names)}
-    monkeypatch.setattr("mlframe.feature_selection.filters.engineered_recipes.apply_recipe", lambda r, _X: values[r.name])
+    monkeypatch.setattr("mlframe.feature_selection.filters.engineered_recipes.apply_recipe", lambda r, _X, **_kwargs: values[r.name])
     X_aug, got = fe_decide_on_subsample(fit_with_recipes, X, y, subsample_n=200)
     assert got == recipes
     assert list(X_aug.columns) == ["a", "b", *names]
@@ -63,7 +63,7 @@ def test_eager_replays_run_on_the_edge_pool_in_recipe_order(monkeypatch):
     recipes = [SimpleNamespace(name=nm) for nm in names]
     threads = set()
 
-    def replay(r, _X):
+    def replay(r, _X, **_kwargs):
         """The column of recipe ``r``, noting the thread that replayed it."""
         threads.add(threading.current_thread().name)
         return np.full(n, float(names.index(r.name)) + 0.5, dtype=np.float64)
@@ -92,7 +92,7 @@ def test_a_failing_replay_names_its_recipe_and_falls_back_to_the_full_decision(m
     names = [f"e{i}" for i in range(6)]
     recipes = [SimpleNamespace(name=nm) for nm in names]
 
-    def replay(r, _X):
+    def replay(r, _X, **_kwargs):
         """Zeros, except recipe ``e3``, which raises."""
         if r.name == "e3":
             raise ValueError("broken recipe")

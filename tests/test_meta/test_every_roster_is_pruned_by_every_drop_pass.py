@@ -10,6 +10,7 @@ Both passes read ``FE_ROSTER_ATTRS`` now, which is the tuple the package already
 
 from __future__ import annotations
 
+from py_ci_shared._core import nodes_of
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
@@ -17,9 +18,11 @@ import pathlib
 
 import pytest
 
+from tests.test_meta._declared import literal
 from tests.test_meta._gates_pass import add_scan
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _SRC = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection" / "filters" / "_mrmr_fit_impl"
@@ -27,20 +30,13 @@ _SRC = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "featur
 
 def _roster_attrs():
     """The package's own list of engineered roster attribute names."""
-    import sys
-
-    sys.path.insert(0, str(_SRC.parents[3]))
-    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import FE_ROSTER_ATTRS
-
-    return set(FE_ROSTER_ATTRS)
+    return set(literal(_SRC / "_fe_roster_attrs.py", "FE_ROSTER_ATTRS"))
 
 
 def _literal_roster_tuples(tree: ast.Module):
     """Every tuple literal in the module that looks like a hand-written list of roster names."""
     out = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.Tuple, ast.List)):
-            continue
+    for node in nodes_of(tree, ast.Tuple, ast.List):
         names = [e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
         if len(names) >= 5 and all(n.endswith("_features_") or n.endswith("_candidates_") for n in names):
             out.append((node.lineno, names))
@@ -49,7 +45,7 @@ def _literal_roster_tuples(tree: ast.Module):
 
 def _files() -> list:
     """The files this check reads."""
-    files = sorted(_SRC.rglob("*.py"))
+    files = repo_files(_SRC)
     assert_scanned_enough(len(files), str(_SRC), minimum=30)
     return [path for path in files if path.name != "_fe_roster_attrs.py"]  # the one place the list is allowed to live
 
@@ -72,21 +68,6 @@ def test_no_pass_carries_its_own_hand_written_roster_list():
         "hand-written roster-name list(s) outside _fe_roster_attrs.py: " + ", ".join(offenders) + ". Iterate FE_ROSTER_ATTRS instead, so a "
         "new FE family is pruned by every drop pass without being added to each by hand."
     )
-
-
-def test_the_shared_drop_prunes_every_roster():
-    """``drop_from_fe_rosters`` (the one implementation both drop passes call) removes a dropped column from every roster and keeps the rest in order."""
-    from types import SimpleNamespace
-
-    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import FE_ROSTER_ATTRS, drop_from_fe_rosters
-
-    assert len(FE_ROSTER_ATTRS) > 0
-    est = SimpleNamespace(**{name: ["keep_a", "gone", "keep_b"] for name in FE_ROSTER_ATTRS})
-    drop_from_fe_rosters(est, {"gone"})
-    assert all(getattr(est, name) == ["keep_a", "keep_b"] for name in FE_ROSTER_ATTRS)
-    bare = SimpleNamespace()
-    drop_from_fe_rosters(bare, {"gone"})
-    assert all(getattr(bare, name) == [] for name in FE_ROSTER_ATTRS)
 
 
 def test_the_shared_tuple_covers_what_the_passes_used_to_list():

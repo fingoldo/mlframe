@@ -31,7 +31,7 @@ def test_39_f1_classifier_proba_failure_does_not_stamp_label_preds(monkeypatch):
     monkeypatch.setattr(m, "_apply_row_wise_extensions", lambda d, c: d)
     monkeypatch.setattr(m, "_align_to_model_feature_names", lambda d, mdl: d)
 
-    def fake_predict(model, X, method):
+    def fake_predict(model, X, method, **_kwargs):
         """Fail for proba, return labels for predict."""
         if method == "predict_proba":
             raise ValueError("schema mismatch")
@@ -261,7 +261,7 @@ def test_40_f10_net_input_frame_gets_a_subsample_and_first_layer_skips_it(monkey
     seen = []
     monkeypatch.setattr(fi, "_torch_module_from_model", lambda m: object())
     monkeypatch.setattr(fi, "_net_input_frame", lambda m, X: seen.append(len(X)) or X)
-    monkeypatch.setattr(fi, "_captum_integrated_gradients_importance", lambda net, X: np.ones(2))
+    monkeypatch.setattr(fi, "_captum_integrated_gradients_importance", lambda net, X, **_kwargs: np.ones(2))
     monkeypatch.setattr(fi, "_first_layer_weight_importance", lambda net: np.ones(2))
     X = pd.DataFrame(np.zeros((fi._PERM_FI_MAX_SAMPLES + 3000, 2)))
     y = np.zeros(len(X))

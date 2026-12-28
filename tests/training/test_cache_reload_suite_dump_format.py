@@ -22,7 +22,7 @@ def test_cache_reload_returns_model_and_pre_pipeline_from_suite_entry(tmp_path, 
     """The reload returns the entry model and pre-pipeline read from the suite dump."""
     dump = tmp_path / "lgb.dump"
     _write_suite_dump(dump)
-    monkeypatch.setattr(parts, "load_mlframe_model", lambda _path: SimpleNamespace(model="fitted-model", pre_pipeline="fitted-pp"))
+    monkeypatch.setattr(parts, "load_mlframe_model", lambda _path, **_kwargs: SimpleNamespace(model="fitted-model", pre_pipeline="fitted-pp"))
 
     model, pre_pipeline = parts._train_and_evaluate_use_cache_exists_model(True, str(dump), None, None, None)
 
@@ -34,7 +34,7 @@ def test_cache_reload_keeps_inputs_when_dump_does_not_load(tmp_path, monkeypatch
     """An unreadable dump leaves the caller model and pre-pipeline untouched so the target retrains."""
     dump = tmp_path / "lgb.dump"
     _write_suite_dump(dump)
-    monkeypatch.setattr(parts, "load_mlframe_model", lambda _path: None)
+    monkeypatch.setattr(parts, "load_mlframe_model", lambda _path, **_kwargs: None)
 
     model, pre_pipeline = parts._train_and_evaluate_use_cache_exists_model(True, str(dump), None, "live-model", "live-pp")
 
@@ -48,7 +48,7 @@ def test_cache_reload_is_skipped_when_cache_disabled(tmp_path, monkeypatch, use_
     dump = tmp_path / "lgb.dump"
     _write_suite_dump(dump)
 
-    def _must_not_load(_path):
+    def _must_not_load(_path, **_kwargs):
         """Fail the test if the loader is called."""
         raise AssertionError("cache disabled: the dump must not be read")
 

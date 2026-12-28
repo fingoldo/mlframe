@@ -142,14 +142,14 @@ def test_backend_choice_decides_the_path_and_a_forced_decline_raises(monkeypatch
     args = (codes, nbins, y, y.astype(np.int32), freqs, 19, np.uint64(3), 0.99, False, np.int32, None, cp.asarray(codes))
     calls = []
     real = bits.bits_gate_mi
-    monkeypatch.setattr(bits, "bits_gate_mi", lambda *a: (calls.append(1), real(*a))[1])
+    monkeypatch.setattr(bits, "bits_gate_mi", lambda *a, **_kwargs: (calls.append(1), real(*a, **_kwargs))[1])
     monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb, **_k: "hist")
     gate.batch_mi_with_noise_gate_cuda_resident(*args)
     assert calls == []
     monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb, **_k: "bits")
     gate.batch_mi_with_noise_gate_cuda_resident(*args)
     assert calls == [1]
-    monkeypatch.setattr(bits, "bits_gate_mi", lambda *a: None)
+    monkeypatch.setattr(bits, "bits_gate_mi", lambda *a, **_kwargs: None)
     previous = gate.force_noise_gate_backend("bits")
     try:
         with pytest.raises(RuntimeError):

@@ -73,7 +73,7 @@ def test_device_dispatch_passes_work_as_permutations_times_columns_times_rows(mo
 
     monkeypatch.setattr(gate, "_family_null_backend", _record)
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: False)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda: False)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda **_kwargs: False)
     cols = np.zeros((3, 7), dtype=np.int16)
     y = np.zeros(7, dtype=np.int64)
     gate._null_device_wanted(cols, y, 5)
@@ -85,21 +85,21 @@ def test_device_dispatch_follows_the_backend_choice(monkeypatch, backend, expect
     """The device decision is the backend table's answer when the GPU is not disabled and strict mode is off."""
     monkeypatch.setattr(gate, "_family_null_backend", lambda *_: backend)
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: False)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda: False)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda **_kwargs: False)
     assert gate._null_device_wanted(np.zeros((2, 5), dtype=np.int16), np.zeros(5, dtype=np.int64), 4) is expected
 
 
 def test_global_gpu_disable_wins_over_strict_mode(monkeypatch):
     """MLFRAME_DISABLE_GPU wins over STRICT: the null stays on the host even when strict mode asks for the device."""
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda: True)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda **_kwargs: True)
     assert gate._null_device_wanted(np.zeros((2, 5), dtype=np.int16), np.zeros(5, dtype=np.int64), 4) is False
 
 
 def test_strict_mode_forces_the_device_when_not_disabled(monkeypatch):
     """Strict mode puts the null on the device without consulting the backend table."""
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: False)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda: True)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda **_kwargs: True)
     monkeypatch.setattr(gate, "_family_null_backend", lambda *_: pytest.fail("strict mode must not consult the backend table"))
     assert gate._null_device_wanted(np.zeros((2, 5), dtype=np.int16), np.zeros(5, dtype=np.int64), 4) is True
 

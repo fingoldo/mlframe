@@ -81,7 +81,7 @@ def test_concurrent_cascade_keeps_only_early_a_on_a_dominant_candidate(monkeypat
     monkeypatch.setattr(C, "_synchronize_device", lambda device_id: None)  # the stages are stubs: nothing runs on a device
     import contextlib
 
-    monkeypatch.setattr(DS, "stage_device_slot", lambda slot, i: contextlib.nullcontext())
+    monkeypatch.setattr(DS, "stage_device_slot", lambda slot, i, **_kwargs: contextlib.nullcontext())
     X = _frame()
     y = (X["x1"].to_numpy() > 0).astype(int)
     monkeypatch.setattr(R, "_fe_stage_cascade_early_a", lambda self, X, **k: (X, list(X.columns), None, None))
@@ -161,10 +161,10 @@ def test_a_long_frame_is_screened_on_a_sample_and_only_the_survivors_are_scored_
     seen = []
     real = dom._column_mis
 
-    def spy(frame, names, codes):
+    def spy(frame, names, codes, **_kwargs):
         """Record the rows and the columns of each scoring."""
         seen.append((len(codes), list(names)))
-        return real(frame, names, codes)
+        return real(frame, names, codes, **_kwargs)
 
     monkeypatch.setattr(dom, "_column_mis", spy)
     assert dom.dominant_candidate(X, y) == "x3"
@@ -181,7 +181,7 @@ def test_a_long_frame_without_a_dominant_column_is_decided_by_the_sample_alone(m
     y = ((X["x2"].to_numpy() + rng.standard_normal(len(X))) > 0).astype(np.int64)
     seen = []
     real = dom._column_mis
-    monkeypatch.setattr(dom, "_column_mis", lambda frame, names, codes: (seen.append(len(codes)), real(frame, names, codes))[1])
+    monkeypatch.setattr(dom, "_column_mis", lambda frame, names, codes, **_kwargs: (seen.append(len(codes)), real(frame, names, codes, **_kwargs))[1])
     assert dom.dominant_candidate(X, y) is None
     assert seen == [dom._SCREEN_ROWS]
 

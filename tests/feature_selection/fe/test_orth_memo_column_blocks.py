@@ -46,7 +46,7 @@ def test_row_major_blocks_go_through_the_tiled_transpose(monkeypatch):
     """A row-major matrix is copied by ``rows_of_columns``, a column-major one is not copied at all."""
     calls = []
     real = _fast_host_ops.rows_of_columns
-    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", lambda cols: calls.append(len(cols)) or real(cols))
+    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", lambda cols, **_kwargs: calls.append(len(cols)) or real(cols, **_kwargs))
     X = np.random.default_rng(1).standard_normal((300, 100)).astype(np.float32)
     list(M._column_blocks(X))
     assert sum(calls) == 100

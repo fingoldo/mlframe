@@ -41,7 +41,7 @@ def test_the_wrapper_takes_the_radix_route_for_long_float32_blocks_only(monkeypa
     """float32 with at least the radix size a column: radix; short, float64 or switched off: the quickselect kernel."""
     calls = []
     real = qr.quantile_bin_block_radix
-    monkeypatch.setattr(qr, "quantile_bin_block_radix", lambda *a: (calls.append(1), real(*a))[1])
+    monkeypatch.setattr(qr, "quantile_bin_block_radix", lambda *a, **_kwargs: (calls.append(1), real(*a, **_kwargs))[1])
     v = _block()
     codes = np.empty(v.shape, dtype=np.int16)
     qr.quantile_bin_block_fast(v, 10, codes, False)

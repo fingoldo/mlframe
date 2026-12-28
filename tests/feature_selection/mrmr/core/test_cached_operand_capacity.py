@@ -13,7 +13,7 @@ def test_cache_grows_past_the_entry_floor_when_ram_allows(monkeypatch):
     n, k = 500, 40
     X = pd.DataFrame(np.random.default_rng(0).standard_normal((n, k)), columns=[f"c{i}" for i in range(k)])
     calls = []
-    monkeypatch.setattr(sp, "_usability_operand_continuous", lambda self, X_, cols, idx: calls.append(idx) or np.asarray(X_.iloc[:, idx], dtype=np.float64))
+    monkeypatch.setattr(sp, "_usability_operand_continuous", lambda self, X_, cols, idx, **_kwargs: calls.append(idx) or np.asarray(X_.iloc[:, idx], dtype=np.float64))
     monkeypatch.setattr(sp, "_host_free_bytes_safe", lambda: 8 * 2**30)
     get = sp._make_cached_operand(None, X, list(X.columns), max_entries=8)
     for _ in range(2):
@@ -27,7 +27,7 @@ def test_entry_floor_still_bounds_when_ram_is_scarce(monkeypatch):
     n, k = 500, 20
     X = pd.DataFrame(np.random.default_rng(0).standard_normal((n, k)), columns=[f"c{i}" for i in range(k)])
     calls = []
-    monkeypatch.setattr(sp, "_usability_operand_continuous", lambda self, X_, cols, idx: calls.append(idx) or np.asarray(X_.iloc[:, idx], dtype=np.float64))
+    monkeypatch.setattr(sp, "_usability_operand_continuous", lambda self, X_, cols, idx, **_kwargs: calls.append(idx) or np.asarray(X_.iloc[:, idx], dtype=np.float64))
     monkeypatch.setattr(sp, "_host_free_bytes_safe", lambda: 0)
     get = sp._make_cached_operand(None, X, list(X.columns), max_entries=8)
     for _ in range(2):
@@ -41,7 +41,7 @@ def test_operands_that_are_views_of_the_frame_are_all_kept_whatever_the_entry_fl
     n, k = 500, 40
     X = pd.DataFrame(np.random.default_rng(0).standard_normal((n, k)).astype(np.float32), columns=[f"c{i}" for i in range(k)])
     calls = []
-    monkeypatch.setattr(sp, "_usability_operand_continuous", lambda self, X_, cols, idx: calls.append(idx) or np.asarray(X_[cols[idx]], dtype=np.float32))
+    monkeypatch.setattr(sp, "_usability_operand_continuous", lambda self, X_, cols, idx, **_kwargs: calls.append(idx) or np.asarray(X_[cols[idx]], dtype=np.float32))
     monkeypatch.setattr(sp, "_host_free_bytes_safe", lambda: 0)
     get = sp._make_cached_operand(None, X, list(X.columns), max_entries=8)
     first = [get(i) for i in range(k)]

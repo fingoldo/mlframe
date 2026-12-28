@@ -345,10 +345,10 @@ def test_convmed5_cache_used_in_train_one_target(monkeypatch):
     conversions = []
     real = fp.get_pandas_view_of_polars_df
 
-    def _spy(df):
+    def _spy(df, **_kwargs):
         """Count the conversion, then convert for real."""
         conversions.append(id(df))
-        return real(df)
+        return real(df, **_kwargs)
 
     monkeypatch.setattr(fp, "get_pandas_view_of_polars_df", _spy)
     strategy = get_strategy("linear")

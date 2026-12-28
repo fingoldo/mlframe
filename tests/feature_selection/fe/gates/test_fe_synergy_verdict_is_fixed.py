@@ -6,6 +6,7 @@ A measured pairs-per-second (cold cache, machine load, GPU or CPU host) changed 
 import pytest
 
 import mlframe.feature_selection.filters._fe_synergy_exhaustive as ex
+from mlframe.feature_selection.filters import batch_pair_mi_gpu
 
 
 class _Knobs:
@@ -21,7 +22,7 @@ class _Knobs:
 @pytest.mark.parametrize("n_raw", [60, 2000])
 def test_verdict_does_not_follow_the_measured_rate(monkeypatch, rate, n_raw):
     """The same problem gets the same verdict whatever throughput the cache reports."""
-    monkeypatch.setattr(ex, "_CUDA_AVAIL", True, raising=False)
+    monkeypatch.setattr(batch_pair_mi_gpu, "_CUDA_AVAIL", True)
     monkeypatch.setattr(ex, "warm_exhaustive_throughput_cache", lambda: None)
     monkeypatch.setattr(ex, "warm_exhaustive_cpu_throughput_cache", lambda: None)
     monkeypatch.setattr(ex, "measured_pairs_per_second", lambda n_samples, n_pairs: (1.0, "reference"))

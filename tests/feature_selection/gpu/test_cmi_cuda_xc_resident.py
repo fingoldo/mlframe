@@ -190,7 +190,7 @@ def test_candidate_blocks_equal_the_whole_launch_and_the_resident_codes_stay_nar
         return real(*a, **k)
 
     monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
-    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_: 16)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_, **_kwargs: 16)
     monkeypatch.setattr(cm, "conditional_mi_batched_cuda", spy)
     blocked = conditional_mi_batched_dispatch(fd8, cand, y_index, z_index, fnb)
     assert widths == [16, 16, 16, 2]
@@ -204,7 +204,7 @@ def test_no_block_that_fits_runs_the_cpu_loop_without_tripping_the_breaker(monke
 
     fd, cand, y_index, z_index, fnb = _matrix(seed=12, p=20)
     monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
-    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_: 0)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_, **_kwargs: 0)
     got = conditional_mi_batched_dispatch(fd, cand, y_index, z_index, fnb)
     assert not cm._CMI_GPU_FAILED
     np.testing.assert_allclose(got, _cpu_ref(fd, fnb, len(cand), y_index, z_index), rtol=0, atol=1e-9)

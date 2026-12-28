@@ -57,12 +57,12 @@ def test_oom_retries_a_narrower_block_on_the_device(monkeypatch):
     real = gate._sorted_keys
     calls = []
 
-    def flaky(cpx, block, ycls):
+    def flaky(cpx, block, ycls, **_kwargs):
         """The real sort, but a block wider than two columns hits the pool limit."""
         calls.append(int(block.shape[0]))
         if block.shape[0] > 2:
             raise cpx.cuda.memory.OutOfMemoryError(1, 1)
-        return real(cpx, block, ycls)
+        return real(cpx, block, ycls, **_kwargs)
 
     monkeypatch.setattr(gate, "_sorted_keys", flaky)
     got = mod.parity_prep_block(cols, yc)

@@ -224,7 +224,7 @@ def test_48_f4_recurrent_rerun_blends_only_real_members_and_restamps(monkeypatch
     old_ens = SimpleNamespace(model_name="EnsARITHM old", name="arithm", val_preds=np.zeros(4), test_preds=np.zeros(4), train_preds=None)
     seen: dict = {}
 
-    def fake_score_ensemble(*, models_and_predictions, **kw):
+    def fake_score_ensemble(*_args, models_and_predictions, **kw):
         """Capture the member list and return one rebuilt flavour."""
         seen["members"] = list(models_and_predictions)
         return {"harm": SimpleNamespace(metrics={"val": {"rmse": 1.0}})}

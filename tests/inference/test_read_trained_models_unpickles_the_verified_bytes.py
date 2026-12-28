@@ -40,10 +40,10 @@ def test_model_is_unpickled_from_the_bytes_that_were_verified(tmp_path, monkeypa
 
     real_load = predict_mod.safe_joblib_load
 
-    def swap_then_load(path):
+    def swap_then_load(path, **_kwargs):
         """Replace the payload on disk, then load the path, as an attacker racing the check would."""
         joblib.dump(impostor, path)
-        return real_load(path)
+        return real_load(path, **_kwargs)
 
     monkeypatch.setattr(predict_mod, "safe_joblib_load", swap_then_load)
     models, _ = read_trained_models("fs1", X, features_file_name="features.dump", inference_folder=str(tmp_path))

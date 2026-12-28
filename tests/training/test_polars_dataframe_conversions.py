@@ -56,10 +56,10 @@ def test_fix1_fairness_subgroups_uses_pandas_view_bridge():
 
     real_bridge = setup_mod.get_pandas_view_of_polars_df
 
-    def _spy(arg):
+    def _spy(arg, **_kwargs):
         """Spy."""
         called["n"] += 1
-        return real_bridge(arg)
+        return real_bridge(arg, **_kwargs)
 
     with patch.object(setup_mod, "get_pandas_view_of_polars_df", side_effect=_spy):
         out, feats = setup_mod._compute_fairness_subgroups(df, _BCfg())
@@ -130,10 +130,10 @@ def test_fix3_baseline_diagnostics_coerce_uses_bridge():
     called = {"n": 0}
     real = utils_mod.get_pandas_view_of_polars_df
 
-    def _spy(arg):
+    def _spy(arg, **_kwargs):
         """Spy."""
         called["n"] += 1
-        return real(arg)
+        return real(arg, **_kwargs)
 
     with patch.object(utils_mod, "get_pandas_view_of_polars_df", side_effect=_spy):
         out = bd._coerce_to_pandas(df, ["f0", "f1", "cat"])

@@ -112,7 +112,7 @@ def test_mi_split_n_failure_warns(monkeypatch, caplog, numpy_cupy):
     from mlframe.feature_selection.filters import _fe_batched_mi as mod
     from mlframe.feature_selection._benchmarks.kernel_tuning_cache import dispatch
 
-    monkeypatch.setattr(dispatch, "lookup_fe_mi_split_backend", lambda n, K: "split")
+    monkeypatch.setattr(dispatch, "lookup_fe_mi_split_backend", lambda n, K, **_kwargs: "split")
     monkeypatch.setattr(mod, "_get_mi_split_kernels", _boom)
     with caplog.at_level(logging.WARNING):
         _values_call(mod, monkeypatch)

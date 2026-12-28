@@ -441,7 +441,7 @@ class TestTrainBatchSize:
         monkeypatch.setattr(
             mlp_runtime_defaults,
             "_probe_available_memory_bytes",
-            lambda *, cuda_available=None: 100_000_000,
+            lambda *, cuda_available=None, **_kwargs: 100_000_000,
         )
         dm = TorchDataModule(
             train_features=np.zeros((2, 500_000), dtype=np.float32),

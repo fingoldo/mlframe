@@ -10,11 +10,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests.test_meta._shared_ast_cache import walk_cached
 import pytest
-from tests.test_meta._gates_pass import pass_scan, tree_of
+from py_ci_shared._core import walk
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import repo_files
+
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent  # mlframe/
 _SRC_ROOT = _REPO_ROOT / "src" / "mlframe"
@@ -72,7 +74,7 @@ def _find_pickle_load_calls(path: Path) -> list[tuple[int, str, str]]:
     if tree is None:
         return []
 
-    nodes = walk_cached(tree)
+    nodes = list(walk(tree))
     # Cheap exit: most modules have no ``<x>.load`` / ``<x>.loads`` call at all, so skip the enclosing-function pass.
     if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("load", "loads") for n in nodes):
         return []
@@ -89,7 +91,7 @@ def _find_pickle_load_calls(path: Path) -> list[tuple[int, str, str]]:
     enclosing: dict[int, str] = {}
     for fn in nodes:
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            for inner in ast.walk(fn):
+            for inner in walk(fn):
                 if isinstance(inner, ast.Call):
                     prev = enclosing.get(id(inner))
                     if prev is None or fn.lineno > prev[0]:
@@ -112,7 +114,7 @@ def _iter_src_files() -> list[Path]:
     files: list[Path] = []
     if not _SRC_ROOT.is_dir():
         return files
-    for p in _SRC_ROOT.rglob("*.py"):
+    for p in repo_files(_SRC_ROOT):
         if "__pycache__" in p.parts:
             continue
         files.append(p)

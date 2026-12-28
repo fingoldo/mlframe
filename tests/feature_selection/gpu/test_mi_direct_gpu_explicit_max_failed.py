@@ -12,7 +12,7 @@ def _paths(monkeypatch):
     """Replace both permutation back ends with markers so no GPU is needed."""
     monkeypatch.setattr(gpu_mod, "_ensure_kernels_inited", lambda: None)
     monkeypatch.setattr(gpu_mod, "_pin_device_if_needed", lambda: None)
-    monkeypatch.setattr(gpu_mod, "mi_direct_gpu_batched", lambda **k: ("batched",))
+    monkeypatch.setattr(gpu_mod, "mi_direct_gpu_batched", lambda *_args, **k: ("batched",))
     seen = {}
 
     def _loop(*args):

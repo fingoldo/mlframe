@@ -37,7 +37,7 @@ def test_cuda_failure_in_usability_dispatch_warns(monkeypatch, caplog):
     monkeypatch.setattr(bpu, "batch_pair_usability_corr_cuda_warp", boom)
     monkeypatch.setattr(bpu, "_device_wins", lambda n, **_k: True)
     monkeypatch.setattr(policy, "gpu_globally_disabled", lambda: False)
-    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", lambda nbytes: True)
+    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: True)
     rng = np.random.default_rng(1)
     y = rng.standard_normal(60).astype(np.float32)
     ops = rng.standard_normal((3, 60)).astype(np.float32)

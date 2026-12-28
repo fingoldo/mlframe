@@ -7,21 +7,22 @@ existing target replaced that target's values in silence. Both are structural, s
 
 from __future__ import annotations
 
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
 from pathlib import Path
 
-import mlframe
 from py_ci_shared._core.perfile import run_check
 
 from tests.test_meta._gates_pass import add_scan, file_check
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
 import pytest
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
-_PKG = Path(mlframe.__file__).resolve().parent
+_PKG = PACKAGE_DIR
 _TRAINING = _PKG / "training"
 # naming.py owns the heuristic; the legacy-pickle loader has no spec set to consult.
 _HEURISTIC_ALLOWED = {"training/composite/transforms/naming.py"}
@@ -31,13 +32,13 @@ _SLOT_NAMES = frozenset({"target_by_type", "new_target_by_type", "_target_by_typ
 
 def heuristic_calls(tree: ast.Module) -> list[int]:
     """Lines calling ``is_composite_target_name(...)``."""
-    return [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) == "is_composite_target_name"]
+    return [n.lineno for n in nodes_of(tree, ast.Call) if getattr(n.func, "id", getattr(n.func, "attr", None)) == "is_composite_target_name"]
 
 
 def slot_writes(tree: ast.Module) -> list[int]:
     """Lines assigning into a target-slot dict by a double subscript, ``target_by_type[tt][name] = ...``."""
     out = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         for target in getattr(node, "targets", []) if isinstance(node, ast.Assign) else []:
             if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Subscript) and getattr(target.value.value, "id", None) in _SLOT_NAMES:
                 out.append(node.lineno)
@@ -46,7 +47,7 @@ def slot_writes(tree: ast.Module) -> list[int]:
 
 def _training_files() -> list:
     """The files this check reads."""
-    files = sorted(_TRAINING.rglob("*.py"))
+    files = repo_files(_TRAINING)
     assert_scanned_enough(len(files), "src/mlframe/training", minimum=200)
     return [path for path in files if "_benchmarks" not in path.parts]
 
@@ -110,8 +111,8 @@ _TRANSFORM_BUILD_ALLOWED = {
 def transform_builds(tree: ast.Module) -> list[tuple[int, set[str]]]:
     """``(line, {the module-level function passed as fit=})`` for every ``Transform(...)`` call."""
     out = []
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) == "Transform":
+    for n in nodes_of(tree, ast.Call):
+        if getattr(n.func, "id", getattr(n.func, "attr", None)) == "Transform":
             fits = [k.value for k in n.keywords if k.arg == "fit"]
             out.append((n.lineno, {v.id for v in fits if isinstance(v, ast.Name) and v.id.startswith("_")}))
     return out
@@ -119,7 +120,7 @@ def transform_builds(tree: ast.Module) -> list[tuple[int, set[str]]]:
 
 def _adapter_files(root: Path = _PKG) -> list:
     """The files this check reads."""
-    files = sorted(root.rglob("*.py"))
+    files = repo_files(root)
     assert_scanned_enough(len(files), str(root), minimum=1)
     return [path for path in files if "_benchmarks" not in path.parts]
 

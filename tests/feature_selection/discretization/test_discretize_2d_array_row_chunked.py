@@ -68,7 +68,7 @@ def test_dispatch_tries_row_chunked_before_cpu_when_vram_insufficient(monkeypatc
 
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: False)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed, **_kwargs: False)
     # the exact column-block radix twin is tried before the whole-frame cushion check; here it declines, so the chain below it is what is exercised
     monkeypatch.setattr("mlframe.feature_selection.filters.discretization._discretize_radix_gpu.discretize_quantile_radix_device", lambda *a, **k: None)
 
@@ -102,7 +102,7 @@ def test_dispatch_falls_back_to_cpu_when_row_chunked_also_fails(monkeypatch, cap
 
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: False)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed, **_kwargs: False)
 
     def _boom(*a, **kw):
         """Helper that boom."""
@@ -197,7 +197,7 @@ def test_dispatch_takes_the_radix_twin_before_the_cushion_check(monkeypatch):
     arr = np.random.default_rng(1).standard_normal(size=(2000, 300)).astype(np.float32)
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: False)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed, **_kwargs: False)
     seen = {"radix": 0}
 
     def _radix(a, n_bins, dtype):

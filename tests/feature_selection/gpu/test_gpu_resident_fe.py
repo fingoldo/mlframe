@@ -573,9 +573,9 @@ def test_radix_with_extremes_bit_identical_to_separate_minmax(monkeypatch):
 
     orig_fn = gs._radix_select_interior_edges
 
-    def old_path(cand, nbins, cm_hint=None, with_extremes=False):
+    def old_path(cand, nbins, cm_hint=None, with_extremes=False, **_kwargs):
         """Old path."""
-        interior = orig_fn(cand, nbins, cm_hint=cm_hint, with_extremes=False)
+        interior = orig_fn(cand, nbins, cm_hint=cm_hint, with_extremes=False, **_kwargs)
         if interior is None:
             return None
         return cp.concatenate([cand.min(axis=0)[None, :], interior, cand.max(axis=0)[None, :]], axis=0)

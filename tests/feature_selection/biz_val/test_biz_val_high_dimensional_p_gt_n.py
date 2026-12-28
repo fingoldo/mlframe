@@ -139,7 +139,7 @@ def test_biz_val_p_gt_n_fit_completes(name, n, p):
 # ---------------------------------------------------------------------------
 
 _MRMR_RECOVERY_XFAIL = (
-    "FS GAP: MRMR's 3-permutation confirmation gate loses POWER at n=40-80 in the p>>n regime -- "
+    "GAP27-03: FS GAP: MRMR's 3-permutation confirmation gate loses POWER at n=40-80 in the p>>n regime -- "
     "recovery of the 4 informative columns falls below the above-chance bar on a majority of seeds "
     "(measured e.g. n=40,p=150 recovered=[1,0,0]; n=60,p=300 recovered=[0,1,0]). The selector errs "
     "toward UNDER-selection here (excellent FP-control, weak power); a higher full_npermutations or "

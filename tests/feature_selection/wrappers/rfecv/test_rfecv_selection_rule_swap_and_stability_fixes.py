@@ -106,7 +106,7 @@ def test_stability_bootstraps_keep_groups_apart(monkeypatch):
     groups = np.repeat(np.arange(12), 5)
     held_out = []
 
-    def fake_fi(**kw):
+    def fake_fi(*_args, **kw):
         """Capture the held-out ids the importances are measured on."""
         held_out.append(set(int(i) for i in kw["data"].index))
         return {c: (1.0 if c == "f0" else 0.0) for c in kw["current_features"]}

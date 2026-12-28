@@ -120,7 +120,7 @@ def test_the_floor_is_the_same_on_both_routes(monkeypatch):
     host = II.pooled_pair_ii_null_floor(data, **kw)
     calls = []
     real = G.null_pair_ii_maxes_dev
-    monkeypatch.setattr(G, "null_pair_ii_maxes_dev", lambda *a: calls.append(1) or real(*a))
+    monkeypatch.setattr(G, "null_pair_ii_maxes_dev", lambda *a, **_kwargs: calls.append(1) or real(*a, **_kwargs))
     monkeypatch.setattr(K, "null_maxes_prefer_device", lambda n_rows: True)
     monkeypatch.setattr(K._NULL_SPEC, "choose", lambda **kw: "device")
     dev = II.pooled_pair_ii_null_floor(data, **kw)

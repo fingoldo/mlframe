@@ -24,7 +24,7 @@ def test_resident_columns_use_the_device_scan(monkeypatch):
     """With the tuning entry on the host, resident columns still take the device scan and give the host verdicts."""
     cols = _columns()
     monkeypatch.setattr(S, "column_scan_device_chosen", lambda *a, **k: False)
-    monkeypatch.setattr(S, "frame_columns", lambda cs, dt, tags, lookup_only=False: [cp.asarray(np.asarray(c, dtype=dt)) for c in cs])
+    monkeypatch.setattr(S, "frame_columns", lambda cs, dt, tags, lookup_only=False, **_kwargs: [cp.asarray(np.asarray(c, dtype=dt)) for c in cs])
     calls = []
     real = S._scan_device
     monkeypatch.setattr(S, "_scan_device", lambda *a, **k: calls.append(1) or real(*a, **k))

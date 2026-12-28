@@ -99,10 +99,10 @@ def test_pairwise_modular_resident_encodes_y_like_its_cpu_twin(monkeypatch):
     fake_cupy.float64 = np.float64
     monkeypatch.setitem(sys.modules, "cupy", fake_cupy)
     monkeypatch.setattr(_gpu_strict_fe, "fe_gpu_device_born_modular_enabled", lambda: True)
-    monkeypatch.setattr(_fe_resident_operands, "resident_operand", lambda arr, key, dtype=None: np.asarray(arr, dtype=dtype))
+    monkeypatch.setattr(_fe_resident_operands, "resident_operand", lambda arr, key, dtype=None, **_kwargs: np.asarray(arr, dtype=dtype))
     seen: dict = {}
 
-    def _fake_kernel(X, y, nbins, *, y_min, n_classes):
+    def _fake_kernel(X, y, nbins, *, y_min, n_classes, **_kwargs):
         """Stand in for the kernel and return a fixed value."""
         seen["y"] = np.asarray(y).copy()
         seen["n_classes"] = n_classes

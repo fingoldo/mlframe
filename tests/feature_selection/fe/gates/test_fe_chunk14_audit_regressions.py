@@ -35,7 +35,7 @@ def test_stability_vote_fold_replay_failure_is_logged_at_warning(monkeypatch, ca
     import mlframe.feature_selection.filters.engineered_recipes as er
     from mlframe.feature_selection.filters._fe_stability_vote import _vote_recipe_over_folds
 
-    def _boom(recipe, X):
+    def _boom(recipe, X, **_kwargs):
         """Replay stub that always fails."""
         raise RuntimeError("replay broke")
 
@@ -162,7 +162,7 @@ def test_resident_qbin_codes_cache_is_keyed_per_device(monkeypatch):
     current = [0]
     fake_cp = SimpleNamespace(int64=np.int64, int16=np.int16, cuda=SimpleNamespace(Device=lambda: SimpleNamespace(id=current[0])))
     monkeypatch.setitem(sys.modules, "cupy", fake_cp)
-    monkeypatch.setattr(ro, "resident_operand", lambda host, role, dtype=None: host)
+    monkeypatch.setattr(ro, "resident_operand", lambda host, role, dtype=None, **_kwargs: host)
     monkeypatch.setattr(ro, "_disabled", lambda: False)
     calls = []
 

@@ -11,16 +11,17 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import mlframe
-from mlframe.training.composite.transforms import TRANSFORMS_REGISTRY
+from py_ci_shared._core import walk
 
 from tests.test_meta._scan_guard import assert_scanned_enough
 import pytest
+from tests.test_meta._declared import transform_names
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
-_SRC = Path(mlframe.__file__).resolve().parent
+_SRC = PACKAGE_DIR
 
 # relative path -> (number of such literals in the file, why they are not a property of the transform).
 _ALLOWED: dict[str, tuple[int, str]] = {
@@ -37,7 +38,7 @@ _ALLOWED: dict[str, tuple[int, str]] = {
 def _name_literals(tree: ast.Module, names: set[str]) -> int:
     """Number of dict/set/list/tuple literals with at least 5 string keys, at least 80% of them registry names."""
     found = 0
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Dict):
             elts = node.keys
         elif isinstance(node, (ast.Set, ast.List, ast.Tuple)):
@@ -52,14 +53,14 @@ def _name_literals(tree: ast.Module, names: set[str]) -> int:
 
 def _scanned_files() -> list[Path]:
     """The package modules, without benchmark folders except those listed in ``_ALLOWED``."""
-    rels = ((path, path.relative_to(_SRC).as_posix()) for path in sorted(_SRC.rglob("*.py")))
+    rels = ((path, path.relative_to(_SRC).as_posix()) for path in repo_files(_SRC))
     return [path for path, rel in rels if "/_benchmarks/" not in f"/{rel}" or rel in _ALLOWED]
 
 
 def _literals_in_file(path: Path) -> int | None:
     """The number of registry-name literals in one module, or None when it does not parse."""
     tree = tree_of(path)
-    return None if tree is None else _name_literals(tree, set(TRANSFORMS_REGISTRY))
+    return None if tree is None else _name_literals(tree, set(transform_names()))
 
 
 _SCAN = pass_scan(_scanned_files, _literals_in_file)

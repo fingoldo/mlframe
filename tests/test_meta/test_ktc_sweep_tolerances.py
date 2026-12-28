@@ -11,16 +11,16 @@ listed in ``_USER_DEFERRED_LOOSE_TOLERANCE`` with the reason, so the gate fires 
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
-import mlframe
 import pytest
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 
 _EXEMPT_PATH_FRAGMENTS = ("__pycache__", "tests", "legacy", "profiling", "explore")
 
@@ -50,9 +50,9 @@ def _tolerance_kwargs(call: ast.Call) -> dict[str, float]:
 
 def _enclosing_function(tree: ast.Module, target: ast.Call) -> str:
     """Name of the function lexically containing ``target``, or ``"<module>"``."""
-    for node in ast.walk(tree):
+    for node in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            for child in ast.walk(node):
+            for child in walk(node):
                 if child is target:
                     return node.name
     return "<module>"
@@ -60,7 +60,7 @@ def _enclosing_function(tree: ast.Module, target: ast.Call) -> str:
 
 def _files() -> list:
     """The files this check reads."""
-    return [py for py in MLFRAME_DIR.rglob("*.py") if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+    return [py for py in repo_files(MLFRAME_DIR) if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
 def _loose_sweeps_in_file(py) -> list[str]:
@@ -70,9 +70,7 @@ def _loose_sweeps_in_file(py) -> list[str]:
     if tree is None:
         return out
     rel = py.relative_to(MLFRAME_DIR).as_posix()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
         if fname != "sweep_backend_grid":
             continue

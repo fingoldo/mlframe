@@ -18,13 +18,13 @@ from pathlib import Path
 
 import pytest
 
-import mlframe
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 _BASELINE_PATH = Path(__file__).resolve().parent / "_docstring_baseline.json"
 
 _EXEMPT_FILES = {"version.py", "__init__.py", "__main__.py"}
@@ -59,7 +59,7 @@ def _source_files() -> list[Path]:
     """The package modules that are not exempt."""
     return [
         py
-        for py in MLFRAME_DIR.rglob("*.py")
+        for py in repo_files(MLFRAME_DIR)
         if py.name not in _EXEMPT_FILES and not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS) and not py.name.endswith(".py.old")
     ]
 

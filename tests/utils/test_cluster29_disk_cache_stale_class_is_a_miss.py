@@ -14,7 +14,7 @@ def test_stale_class_entry_is_a_miss_and_is_dropped(tmp_path, monkeypatch):
     path = cache._key_path(key)
     path.write_bytes(b"payload")
 
-    def stale_loader(_path):
+    def stale_loader(_path, **_kwargs):
         """Simulate unpickling an instance of a class that was renamed away."""
         raise AttributeError("Can't get attribute 'OldName' on module")
 

@@ -632,11 +632,14 @@ pythonpath = ["src"]
 # long as this addopts line existed. Confirmed live: CI's own logs show "CovDisabledWarning: Coverage
 # disabled via --no-cov switch!" on every run, and codecov.io showed 0% the entire time regardless of
 # the (separately real, separately fixed) cancelled-run and file/files-typo issues.
-addopts = "-ra -s --strict-markers --strict-config --timeout=900 --instafail --ignore=legacy --dist loadgroup -p no:anyio -p no:asyncio --durations=200 -p no:cacheprovider"
+# dash, flask_dance, jaxtyping and typeguard register pytest plugins wherever they are installed. No test uses them, and loading them imports numpy, IPython and a web
+# server into every process: 290 MB before the first conftest is read.
+addopts = "-ra -s --strict-markers --strict-config --timeout=900 --instafail --ignore=legacy --dist loadgroup -p no:anyio -p no:asyncio -p no:dash -p no:pytest_flask_dance -p no:jaxtyping -p no:typeguard --durations=200 -p no:cacheprovider"
 xfail_strict = true
 doctest_optionflags = "NORMALIZE_WHITESPACE ELLIPSIS"
 markers = [
     "memory_budget(mb): a meta-test's own limit on memory growth, in MB (py_ci_shared.meta_memory_budget)",
+    "parse_budget(n): how many files a meta-test may parse outside the shared pass (py_ci_shared.meta_memory_budget)",
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "hang_guard: the wall-clock ceiling asserts the call RETURNS, not that it is fast -- deliberately an order of magnitude loose, and exempt from the single-shot-timing gate so it stays distinguishable from a perf gate",
     "integration: marks integration tests requiring full pipeline",
@@ -681,7 +684,8 @@ filterwarnings = [
     # joblib/loky resource_tracker noise on Windows: the loky worker memmap-folder cleanup races the OS file deletion at shutdown (FileNotFoundError / "leaked folder objects"). Third-party, unfixable here; the in-process variant is filtered, the resource-tracker-subprocess variant is harmless shutdown stderr.
     "ignore:resource_tracker:UserWarning",
     # numba GPU under-utilisation hints on the tiny synthetic GPU-test shapes (grid size N): performance advice, not a defect; the production shapes that justify the kernels are far larger.
-    "ignore:.*Grid size.*will likely result in GPU under-utilization:numba.core.errors.NumbaPerformanceWarning",
+    # Matched by message only: naming the class makes pytest import numba, and numpy with it, to parse this filter: 250 MB in every process.
+    "ignore:.*Grid size.*will likely result in GPU under-utilization",
     # mlframe.utils.cupy_pinned makes cupy take its synchronous pageable copy on purpose (measured faster than pinned staging at every size) and ignores cupy's warning about it, but pytest restores the warning filters after each test while the policy installs once per process, so every test after the first would show it again.
     # Matched by message only: naming cupy's warning class makes pytest import cupy to parse this filter, which aborts every run where cupy is not installed.
     "ignore:Using synchronous transfer as pinned memory",

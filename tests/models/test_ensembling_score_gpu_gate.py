@@ -32,7 +32,7 @@ def _reg_member(seed: int, n: int = 50):
     )
 
 
-def _stub_process_single_ensemble_method(ensemble_method, **kwargs):
+def _stub_process_single_ensemble_method(ensemble_method, *_args, **kwargs):
     """Helper: Stub process single ensemble method."""
     return ensemble_method, np.zeros(2), None
 

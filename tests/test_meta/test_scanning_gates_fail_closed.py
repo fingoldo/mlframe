@@ -16,9 +16,10 @@ import ast
 import re
 from pathlib import Path
 import pytest
+from py_ci_shared._core import nodes_of
 from tests.test_meta._gates_pass import pass_scan, tree_of
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 META_DIR = Path(__file__).resolve().parent
@@ -26,16 +27,10 @@ META_DIR = Path(__file__).resolve().parent
 # Every gate that globs a source tree without asserting the scan found anything. Measured 2026-09-08.
 # Ratchet DOWN only: adding a name here requires a reason, removing one is always welcome.
 UNGUARDED: set[str] = {
-    "test_array_buffer_is_the_one_way_to_feed_a_hash.py",
     "test_baseline_registry_consistency.py",
-    "test_config_field_consumption.py",
-    "test_dead_helpers.py",
-    "test_enum_exhaustiveness.py",
-    "test_estimator_kwarg_parity.py",
     "test_fe_family_noop_no_copy.py",
     "test_filters_numba_invariant.py",
     "test_ktc_sweep_tolerances.py",
-    "test_meta_meta.py",
     "test_mrmr_research_doc_consistency.py",
     "test_no_audit_metadata_in_comments.py",
     "test_no_bare_pickle_load.py",
@@ -54,8 +49,6 @@ UNGUARDED: set[str] = {
     "test_readme_env_var_parity.py",
     "test_readme_modules_table_completeness.py",
     "test_save_mlframe_model_lean_explicit.py",
-    "test_sklearn_mixins_come_first.py",
-    "test_subconfig_wiring_parity.py",
     "test_x_cicd_dependencies_fixes.py",
     "test_x_oss_hygiene_packaging_fixes.py",
 }
@@ -64,6 +57,7 @@ _GUARD_PATTERNS = (
     "assert_scanned_enough",
     # A gate carrying its own explicit floor on how much it scanned counts as guarded.
     re.compile(r"assert\s+len\([a-z_]+\)\s*>=?\s*\d"),
+    re.compile(r"min_files=\d{2,}"),  # the floor of a shared gate
     re.compile(r"assert\s+[a-z_]*(?:scanned|n_files|file_count)[a-z_]*\s*>=?\s*\d"),
 )
 
@@ -74,11 +68,11 @@ def _calls_glob(tree: ast.AST) -> bool:
     An AST walk rather than a substring search: `"glob(" in text` is the source-text-proxy pattern the repo gates against, and it also matches the word inside a
     docstring or a comment, which is how a gate that scans nothing ends up on the list of gates that do.
     """
-    for node in ast.walk(tree):
+    for node in nodes_of(tree, ast.Call):
         if isinstance(node, ast.Call):
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
-            if name in {"glob", "rglob", "iglob"}:
+            if name in {"glob", "rglob", "iglob", "repo_files"}:
                 return True
             # os.walk only. Bare `walk` would match ast.walk, which every AST gate in this directory calls and which touches no filesystem at all -- including it reported
             # three gates as scanners that scan nothing.

@@ -21,8 +21,8 @@ class _Est:
 @pytest.fixture
 def no_device(monkeypatch):
     """Three fake slots and no real device work."""
-    monkeypatch.setattr(sched, "plan_stage_slots", lambda weights, vram_weights=None: [types.SimpleNamespace(device_id=0, budget_bytes=1 << 30) for _ in weights])
-    monkeypatch.setattr(sched, "stage_device_slot", lambda slot, i: contextlib.nullcontext())
+    monkeypatch.setattr(sched, "plan_stage_slots", lambda weights, vram_weights=None, **_kwargs: [types.SimpleNamespace(device_id=0, budget_bytes=1 << 30) for _ in weights])
+    monkeypatch.setattr(sched, "stage_device_slot", lambda slot, i, **_kwargs: contextlib.nullcontext())
     monkeypatch.setattr(C, "_synchronize_device", lambda device_id: None)
     monkeypatch.setattr(C, "_stages_fit_device", lambda vram_weights, n_rows: True)
 

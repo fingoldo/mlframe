@@ -21,6 +21,8 @@ from types import ModuleType
 
 import pytest
 
+from py_ci_shared._core import child_nodes
+
 
 def _imported_names(module: ModuleType) -> tuple[set[str], set[str]]:
     """Return ``(module_level, deferred)`` imported dotted names (``pkg.mod`` / ``pkg.mod.name``) of *module*, via AST.
@@ -33,7 +35,7 @@ def _imported_names(module: ModuleType) -> tuple[set[str], set[str]]:
 
     def _visit(node: ast.AST, in_function: bool) -> None:
         """Collect imports below *node*, tracking whether a function body encloses them."""
-        for child in ast.iter_child_nodes(node):
+        for child in child_nodes(node):
             nested = in_function or isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
             bucket = deferred if nested else module_level
             if isinstance(child, ast.Import):

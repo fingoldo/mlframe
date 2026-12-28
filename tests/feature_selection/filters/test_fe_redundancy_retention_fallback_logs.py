@@ -48,7 +48,7 @@ def test_resident_assembly_failure_warns_and_uploads_whole_matrix(monkeypatch, c
     monkeypatch.setitem(sys.modules, "cupy", types.ModuleType("cupy"))
     monkeypatch.setattr(mod, "_disabled", lambda: False)
 
-    def _resident(host, key, dtype=None):
+    def _resident(host, key, dtype=None, **_kwargs):
         """Fail per column, succeed for the whole matrix."""
         if isinstance(key, tuple):
             raise RuntimeError("column upload broke")

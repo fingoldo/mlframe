@@ -13,7 +13,7 @@ def test_unreadable_bundle_fails_the_save_and_writes_no_sidecar(tmp_path, monkey
     """With the digest unavailable the writer raises RuntimeError and leaves no sidecar file behind."""
     bundle = tmp_path / "model.bundle"
     bundle.write_bytes(b"payload")
-    monkeypatch.setattr(io_module, "_bundle_sha256", lambda path: None)
+    monkeypatch.setattr(io_module, "_bundle_sha256", lambda path, **_kwargs: None)
     with pytest.raises(RuntimeError, match="sha256"):
         io_module._write_save_meta_sidecar(str(bundle))
     assert not any(p.name.endswith(".meta.json") or "meta" in p.name for p in tmp_path.iterdir() if p != bundle)

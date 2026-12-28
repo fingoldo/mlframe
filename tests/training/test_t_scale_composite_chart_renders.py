@@ -25,7 +25,7 @@ def _call_yscale_helper(monkeypatch, y_target, y_pred, inner_entry, plot_file):
     from mlframe.training.core._phase_composite_wrapping import _emit_yscale_composite_chart
 
     calls: list = []
-    monkeypatch.setattr(evaluation, "report_regression_model_perf", lambda **kw: calls.append(kw))
+    monkeypatch.setattr(evaluation, "report_regression_model_perf", lambda *_args, **kw: calls.append(kw))
     _emit_yscale_composite_chart(
         y_target=y_target,
         y_pred=y_pred,

@@ -224,7 +224,7 @@ def test_f7_evaluate_model_forwards_verbose(monkeypatch):
 
     captured = {}
 
-    def _fake_report_model_perf(**kwargs):
+    def _fake_report_model_perf(*_args, **kwargs):
         """Fake report model perf."""
         captured.update(kwargs)
         return (np.zeros(3), None)

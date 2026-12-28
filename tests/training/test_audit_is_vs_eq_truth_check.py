@@ -162,11 +162,11 @@ def test_screen_use_simple_mode_uses_not_not_is_false(monkeypatch):
     from mlframe.feature_selection.filters import _confirm_predictor as cp
 
     monkeypatch.setattr(cp, "should_skip_candidate", lambda **kwargs: (False, 0))
-    monkeypatch.setattr(cp, "_prefill_cond_MIs_gpu", lambda **kwargs: None)
-    monkeypatch.setattr(cp, "handle_best_candidate", lambda **kwargs: (kwargs["best_gain"], kwargs["best_candidate"], False))
+    monkeypatch.setattr(cp, "_prefill_cond_MIs_gpu", lambda *_args, **kwargs: None)
+    monkeypatch.setattr(cp, "handle_best_candidate", lambda *_args, **kwargs: (kwargs["best_gain"], kwargs["best_candidate"], False))
     serial_calls = []
 
-    def _serial_candidate(**kwargs):
+    def _serial_candidate(*_args, **kwargs):
         """Record the serial evaluation of one candidate."""
         serial_calls.append(kwargs["cand_idx"])
         return 0.0, []

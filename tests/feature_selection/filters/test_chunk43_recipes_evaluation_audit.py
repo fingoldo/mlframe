@@ -165,7 +165,7 @@ def test_cpt_test_keeps_all_conditioning_variables_past_cardinality_cap(monkeypa
 
     seen = {}
 
-    def _fake(x, y, z, nbins_x, nbins_y, nbins_z, n_permutations, seed):
+    def _fake(x, y, z, nbins_x, nbins_y, nbins_z, n_permutations, seed, **_kwargs):
         """Capture the conditioning vector handed to the test."""
         seen["z"] = np.asarray(z)
         seen["k"] = nbins_z

@@ -25,7 +25,7 @@ from mlframe.training.extractors import SimpleFeaturesAndTargetsExtractor
 from tests.feature_selection.conftest import is_fast_mode
 
 
-def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False):
+def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False, **_kwargs):
     # The local Windows zstandard build raises ``ValueError: flush of closed file`` inside io.save_mlframe_model's
     # atomic_write_bytes (flush after the stream_writer context closed the file). io.py is in the locked-scope of
     # the parallel refactor, so the test writes the .dump directly (threads=0, no atomic rename) -- acceptable here.

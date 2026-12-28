@@ -709,7 +709,7 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
                 verbose=0,
             )
 
-    def test_with_all_constant_features(self, temp_data_dir, common_init_params):
+    def test_with_all_constant_features(self, temp_data_dir, common_init_params, caplog):
         """Test with all constant features (should be removed by preprocessing)."""
         np.random.seed(42)
         df = pd.DataFrame(
@@ -736,9 +736,7 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
                 output_config=OutputConfig(data_dir=temp_data_dir, models_dir="models"),
                 verbose=0,
             )
-            # If it succeeds, check results
-            assert "target" in models or models is not None
-        except (ValueError, AttributeError, Exception) as e:
+        except Exception as e:
             # Expected - no features remaining after preprocessing or related errors. Empty-feature path can also surface as ``NotFittedError`` when the pre-pipeline is asked
             # to transform an all-constant frame whose fit was skipped (sklearn Pipeline -> 'not fitted yet'); accept the downstream messaging too.
             error_msg = str(e).lower()
@@ -759,6 +757,11 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
                     "instance",
                 ]
             )
+        else:
+            if TargetTypes.REGRESSION in models:
+                _assert_trained_target_entries(models[TargetTypes.REGRESSION]["target"], target_type_label="REGRESSION")
+            else:
+                assert "Skipping failed model" in caplog.text, "the target has no model and nothing says why"
 
     def test_with_high_nan_ratio(self, temp_data_dir, common_init_params):
         """Test with high ratio of NaN values."""
@@ -1993,7 +1996,7 @@ class TestFeatureSelectorsWithPolarsPipeline:
 
         # Verify MRMR was used (model name should contain MRMR)
         model_entry = models[TargetTypes.REGRESSION]["target"][0]
-        assert hasattr(model_entry, "model_name") or model_entry is not None
+        assert "MRMR" in model_entry.model_name
 
     def test_mrmr_with_polars_pipeline_classification(self, sample_classification_data, temp_data_dir, common_init_params):
         """Test that MRMR feature selection runs correctly with polars-ds pipeline on classification."""

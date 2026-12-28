@@ -21,7 +21,7 @@ def _capture(monkeypatch, columns, n_rows, dtype=np.int32):
     """The ``disc_2d`` matrix that the batched noise gate receives for these candidate columns."""
     seen = {}
 
-    def fake_dispatch(**kw):
+    def fake_dispatch(*_args, **kw):
         """Record the matrix handed to the gate and score it as all zeros."""
         seen["disc"] = kw["disc_2d"]
         return np.zeros(kw["disc_2d"].shape[1])

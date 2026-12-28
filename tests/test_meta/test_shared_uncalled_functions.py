@@ -20,8 +20,9 @@ import pytest
 from py_ci_shared._core.perfile import checked_per_file, run_check
 
 from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).resolve().parent / "_uncalled_functions_baseline.json"
@@ -1382,7 +1383,7 @@ _MEASURED_REFERENCE_TWINS = {
 
 def _production_files() -> list[Path]:
     """Shipped modules only. Benchmarks (``_benchmarks/`` and ``_bench_*`` helpers) keep deliberately-uncalled baselines."""
-    return sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.as_posix() and not p.name.startswith("_bench_"))
+    return sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.as_posix() and not p.name.startswith("_bench_"))
 
 
 def _uncalled_check():

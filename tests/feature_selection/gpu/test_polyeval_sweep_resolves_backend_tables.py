@@ -38,7 +38,7 @@ def test_the_real_cuda_flag_and_kernel_are_resolved_when_unset(monkeypatch):
 
     calls = []
 
-    def fake_cuda(basis, x, coef):
+    def fake_cuda(basis, x, coef, **_kwargs):
         """Record the call and return a zero array."""
         calls.append(basis)
         return np.zeros_like(x)

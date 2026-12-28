@@ -19,7 +19,7 @@ import shutil
 from functools import cache
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
+ROOT = Path(__file__).resolve().parents[3] / "src" / "mlframe"
 _EXCLUDED_PARTS = ("_benchmarks", "kernel_prototypes")
 
 #: Argument names in call order, the code-bearing ones (keyword or positional).

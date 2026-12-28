@@ -14,7 +14,7 @@ from py_ci_shared._core.perfile import checked_per_file, run_check
 
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _MIN_TEST_FILES = 3000  # the scanned tree has about 5600 files; the floor stops a moved tests/ from passing vacuously

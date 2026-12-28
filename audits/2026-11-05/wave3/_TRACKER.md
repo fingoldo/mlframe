@@ -18,7 +18,7 @@ Coverage: the audit read 2 of about 60 GPU-kernel files. Not yet read: the MI an
 | ID | Sev | Disposition | Commit / note |
 |---|---|---|---|
 | API3-1 | Medium | RESOLVED | `251dc4a4c` `ShapProxiedFS` keeps None through get_params and clone; the per-host default resolves at fit |
-| API3-2..11, API3-13 | Medium | RESOLVED | `3b1bfe6de` predict/transform before fit raise NotFittedError; test `tests/test_meta/test_estimators_refuse_predict_before_fit.py` |
+| API3-2..11, API3-13 | Medium | RESOLVED | `3b1bfe6de` predict/transform before fit raise NotFittedError; test `tests/training/test_estimators_refuse_predict_before_fit.py` |
 | API3-12 | Low | DOC | `_Float32CastTransformer`, `_InfToNaNTransformer` accept *args/**kwargs and transform unfitted |
 | API3-14 | Low | RESOLVED | `aafac049e` `EarlyStoppingWrapper` with `base_model=None` raises ValueError naming the parameter |
 | API3-15 | High | RESOLVED | `73adbdbbd` composite multi-output predict refuses a different input width |

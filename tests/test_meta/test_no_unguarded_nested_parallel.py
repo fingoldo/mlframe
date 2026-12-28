@@ -13,15 +13,19 @@ The rule is the shared gate ``py_ci_shared.nested_numba_parallel_guard``: a func
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
-import pytest
+from py_ci_shared._core import nodes_of
+from py_ci_shared._core.scan import ParsedFile
 from py_ci_shared.nested_numba_parallel_guard import assert_nested_numba_parallel_guard
 
-from tests.test_meta._gates_pass import gates
+from tests.test_meta._gates_pass import add_scan, gates
+from tests.test_meta._repo_files import module_from_file, repo_files
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
-_SKIP_DIRS = frozenset({"_benchmarks", "legacy", "benchmarks", "profiling", "__pycache__"})
+_nested_parallel_scan = module_from_file(SRC / "_nested_parallel_scan.py")
+SKIP_DIRS, is_parallel_kernel = _nested_parallel_scan.SKIP_DIRS, _nested_parallel_scan.is_parallel_kernel
 
 #: Modules that start a pool and reach a prange kernel, but cannot have two threads inside one, with the
 #: reason each is safe. A new entry needs that reason, not just a path.
@@ -30,14 +34,6 @@ _ALLOWLIST = {
     # ``_future.result(timeout=...)`` until it finishes, so exactly one thread is ever running work.
     "feature_selection/filters/_mrmr_fe_step/_step_pairmi.py",
 }
-
-
-@pytest.fixture(scope="module")
-def package():
-    """The call graph of the investigation tool, which the name-clash test reads."""
-    from mlframe._nested_parallel_scan import Package
-
-    return Package(SRC)
 
 
 _nested_guard = gates.add(
@@ -63,46 +59,6 @@ def test_the_allowlist_still_describes_real_modules():
     assert not missing, f"allowlisted modules no longer exist: {missing}"
 
 
-def test_the_guard_serialises_entry(monkeypatch, request):
-    """The guard is only worth importing if it actually excludes a second THREAD -- but is reentrant on
-    the same thread (nested guards must not deadlock, see the module's own docstring)."""
-    import threading
-
-    from mlframe import _numba_parallel_guard as guard
-    from mlframe._numba_parallel_guard import parallel_kernel_entry
-
-    # the lock is what protects a threading layer that cannot be entered concurrently (workqueue); under TBB the guard is a no-op by design, so this test pins the locked mode
-    monkeypatch.setenv("MLFRAME_NUMBA_PARALLEL_GUARD", "always")
-    guard._concurrent_entry_ok.cache_clear()
-    request.addfinalizer(guard._concurrent_entry_ok.cache_clear)  # the forced answer must not outlive this test
-    lock = parallel_kernel_entry()
-    assert lock is parallel_kernel_entry(), "each call handed back a different lock; nothing would be serialised"
-
-    # Same thread: reentrant, must NOT deadlock or fail to acquire.
-    with lock:
-        assert lock.acquire(blocking=False), "the guard must be reentrant on the SAME thread"
-        lock.release()
-
-    # Different thread: must be excluded while the holder is inside.
-    other_thread_acquired = threading.Event()
-    other_thread_done = threading.Event()
-
-    def _try_from_other_thread():
-        """Attempt a non-blocking acquire from a second thread while the main thread holds the lock."""
-        if lock.acquire(blocking=False):
-            other_thread_acquired.set()
-            lock.release()
-        other_thread_done.set()
-
-    with lock:
-        t = threading.Thread(target=_try_from_other_thread)
-        t.start()
-        t.join(timeout=5)
-
-    assert other_thread_done.is_set(), "the other thread never finished its attempt"
-    assert not other_thread_acquired.is_set(), "a second thread could enter while the first was inside"
-
-
 #: Plain functions that already share a name with a kernel defined elsewhere; the list may shrink, a new entry is a rename waiting to happen.
 _KNOWN_NAME_CLASHES = frozenset(
     {
@@ -119,20 +75,23 @@ _KNOWN_NAME_CLASHES = frozenset(
 )
 
 
-def test_a_plain_function_does_not_take_the_name_of_a_kernel(package):
+def _function_names(parsed: ParsedFile) -> "tuple[frozenset[str], frozenset[str]]":
+    """The names of a module's parallel kernels, and of its other plain functions."""
+    kernels = frozenset(node.name for node in nodes_of(parsed.tree, ast.FunctionDef, ast.AsyncFunctionDef) if is_parallel_kernel(node))
+    return kernels, frozenset(node.name for node in nodes_of(parsed.tree, ast.FunctionDef) if not is_parallel_kernel(node))
+
+
+_functions = add_scan(lambda: [path for path in repo_files(SRC) if not SKIP_DIRS & set(path.relative_to(SRC).parts)], _function_names)
+
+
+def test_a_plain_function_does_not_take_the_name_of_a_kernel():
     """The scanner resolves calls by name, so a pure-Python function sharing a kernel's name is reported as that kernel.
 
     A helper named like a kernel in a module on a pool's call path produces a finding for a kernel it never calls, and hides the real paths behind it.
     """
-    import ast
-
-    from mlframe._nested_parallel_scan import is_parallel_kernel
-
-    assert package.kernels, "no parallel kernel found; the scan itself is broken"
-    clashes = set()
-    for path in sorted({p for paths in package.where.values() for p in paths}):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):  # one-parse-ok: re-reads only the files that define a parallel kernel
-            if isinstance(node, ast.FunctionDef) and node.name in package.kernels and not is_parallel_kernel(node):
-                clashes.add(f"{path.relative_to(SRC).as_posix()}::{node.name}")
+    by_module = _functions()
+    kernels = frozenset().union(*(own for own, _ in by_module.values()))
+    assert len(kernels) > 100, "hardly any parallel kernel found; the scan itself is broken"
+    clashes = {f"{path.relative_to(SRC).as_posix()}::{name}" for path, (_, plain) in by_module.items() for name in plain & kernels}
     new = sorted(clashes - _KNOWN_NAME_CLASHES)
     assert not new, "rename these plain functions, a parallel=True kernel of the same name exists elsewhere:\n  " + "\n  ".join(new)

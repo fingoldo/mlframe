@@ -34,7 +34,7 @@ def _reset(monkeypatch, entries: int) -> None:
 def test_cache_grows_past_the_usual_count_while_the_card_has_room(monkeypatch):
     """With room on the card, six operands stay resident under a usual count of three, and none is uploaded twice."""
     _reset(monkeypatch, 3)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: True)
     arrays = [np.full(1000, float(i)) for i in range(6)]
     got = [R.resident_operand(a, ("g", i)) for i, a in enumerate(arrays)]
     assert len(R._FE_RESIDENT_OPERANDS) == 6
@@ -47,7 +47,7 @@ def test_cache_grows_past_the_usual_count_while_the_card_has_room(monkeypatch):
 def test_cache_holds_the_usual_count_and_warns_when_the_card_has_no_room(monkeypatch, caplog):
     """Without room the table stays at the usual count, the coldest go first, and the refused growth is logged as a warning."""
     _reset(monkeypatch, 3)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: False)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: False)
     with caplog.at_level("WARNING", logger=ledger.logger.name):
         for i in range(6):
             R.resident_operand(np.full(1000, float(i)), ("n", i))
@@ -84,7 +84,7 @@ def test_growth_probe_keeps_an_absolute_headroom(monkeypatch):
 def test_resident_if_room_serves_one_device_copy_to_two_consumers(monkeypatch):
     """Two consumers of the same host byte matrix get one device array while the card has the reserve, and the bytes are the host's."""
     _reset(monkeypatch, 192)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: True)
     host = np.random.default_rng(0).integers(0, 200, (6, 4096)).astype(np.uint8)
     a = R.resident_if_room(host, "t")
     b = R.resident_if_room(host.copy(), "t")
@@ -97,7 +97,7 @@ def test_resident_if_room_serves_one_device_copy_to_two_consumers(monkeypatch):
 def test_resident_if_room_uploads_for_the_caller_alone_without_room(monkeypatch):
     """Without the reserve each call uploads its own copy, nothing stays in the cache, and the refusal is in the ledger."""
     _reset(monkeypatch, 192)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: False)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: False)
     host = np.arange(6 * 4096, dtype=np.int64).astype(np.uint8).reshape(6, 4096)
     a = R.resident_if_room(host, "t")
     b = R.resident_if_room(host, "t")
@@ -130,7 +130,7 @@ def test_pair_admission_columns_come_from_the_resident_whole_matrix(monkeypatch)
     from mlframe.feature_selection.filters._mrmr_fe_step import _pair_admission_batch as P
 
     _reset(monkeypatch, 192)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: True)
     data = np.random.default_rng(1).integers(0, 9, (3000, 12)).astype(np.int8)
     for stride in (1, 3):
         view = P._resident_codes(data, stride, [7, 2, 7, 11])
@@ -148,7 +148,7 @@ def test_padded_columns_are_built_on_the_device_from_the_resident_row_major_matr
     from mlframe.feature_selection.filters._pair_mi_perm_cuda_bin import ROW_ALIGN, _padded_columns_on_device
 
     _reset(monkeypatch, 192)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: True)
     data = np.random.default_rng(2).integers(0, 9, (3001, 40)).astype(np.int8)
     columns = np.array([3, 0, 39, 17, 17, 5], dtype=np.int64)
     padded = gather_columns_cm(data, columns, pad_to=ROW_ALIGN)
@@ -180,13 +180,13 @@ def test_a_whole_matrix_evicts_the_low_value_repeats_before_it_is_refused(monkey
     """A matrix that is not low-value takes the room of the low-value repeats: they are evicted, then the matrix is kept."""
     _reset(monkeypatch, 192)
     room = {"free": True}
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: room["free"])
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: room["free"])
     small = [np.full((4, 4096), i, dtype=np.uint8) for i in range(3)]
     for m in small:
         R.resident_if_room(m, "t", low_value=True)
     assert len(R._FE_RESIDENT_OPERANDS) == 3 and len(R._LOW_VALUE_SIGS) == 3
     room["free"] = False
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: not R._LOW_VALUE_SIGS)  # the room appears once the repeats are gone
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: not R._LOW_VALUE_SIGS)  # the room appears once the repeats are gone
     whole = np.full((6, 4096), 9, dtype=np.uint8)
     kept = R.resident_if_room(whole, "t")
     assert R.resident_cached(whole) is kept and not R._LOW_VALUE_SIGS
@@ -198,7 +198,7 @@ def test_a_whole_matrix_evicts_the_low_value_repeats_before_it_is_refused(monkey
 def test_a_low_value_repeat_is_shared_when_the_card_has_plenty_of_room(monkeypatch):
     """With the reserve free, two readers of the same low-value block get one device array."""
     _reset(monkeypatch, 192)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0, **_kwargs: True)
     host = np.random.default_rng(5).integers(0, 9, (4, 4096)).astype(np.int8)
     assert R.resident_if_room(host, "t", low_value=True) is R.resident_if_room(host.copy(), "t", low_value=True)
     R._FE_RESIDENT_OPERANDS.clear()

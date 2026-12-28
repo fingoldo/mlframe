@@ -43,7 +43,7 @@ def test_tampered_entry_is_logged_as_warning_and_deleted(tmp_path, monkeypatch, 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"tampered")
 
-    def raise_verification(_path):
+    def raise_verification(_path, **_kwargs):
         """Simulate the verifying loader rejecting the entry."""
         raise sac.PickleVerificationError("digest mismatch")
 

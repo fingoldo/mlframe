@@ -338,10 +338,10 @@ def test_regression_scan_integer_lattice_pairs_uses_one_shared_rng(monkeypatch):
     rng_objects: list = []
     _orig_null = proto._perm_null_hi
 
-    def _null_spy(feat, yi, **kwargs):
+    def _null_spy(feat, yi, *_args, **kwargs):
         """Record the Generator handed to each candidate's permutation null, then delegate."""
         rng_objects.append(kwargs["rng"])
-        return _orig_null(feat, yi, **kwargs)
+        return _orig_null(feat, yi, *_args, **kwargs)
 
     monkeypatch.setattr(proto, "_perm_null_hi", _null_spy)
     rng = np.random.default_rng(0)

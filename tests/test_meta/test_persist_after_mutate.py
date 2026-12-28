@@ -12,9 +12,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 import pytest
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _CORE = Path(__file__).resolve().parents[2] / "src" / "mlframe" / "training" / "core"
@@ -29,7 +31,7 @@ _Function = tuple[str, int, bool, list[tuple[int, str]]]
 def _calls(node: ast.AST) -> list[tuple[int, str]]:
     """``(line, name)`` of every call under ``node``, by the called name or attribute."""
     out = []
-    for n in ast.walk(node):
+    for n in walk(node):
         if isinstance(n, ast.Call):
             name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", None)
             if name:
@@ -39,7 +41,7 @@ def _calls(node: ast.AST) -> list[tuple[int, str]]:
 
 def _assigns_into_suite_state(fn: ast.AST) -> bool:
     """True when ``fn`` assigns into ``models[...]`` / ``metadata[...]`` (bare or as an attribute) or sets ``.model``."""
-    for n in ast.walk(fn):
+    for n in walk(fn):
         targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, (ast.AugAssign, ast.AnnAssign)) else []
         for t in targets:
             if isinstance(t, ast.Attribute) and t.attr == "model":
@@ -55,12 +57,12 @@ def _assigns_into_suite_state(fn: ast.AST) -> bool:
 
 def _summaries(tree: ast.AST) -> list[_Function]:
     """One summary per function defined anywhere in ``tree``."""
-    return [(n.name, n.lineno, _assigns_into_suite_state(n), _calls(n)) for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return [(n.name, n.lineno, _assigns_into_suite_state(n), _calls(n)) for n in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef)]
 
 
 def _core_files() -> list[Path]:
     """The ``training/core`` modules outside ``_benchmarks``."""
-    return [path for path in sorted(_CORE.rglob("*.py")) if "_benchmarks" not in path.parts]
+    return [path for path in repo_files(_CORE) if "_benchmarks" not in path.parts]
 
 
 def _summaries_in_file(path: Path) -> list[_Function] | None:
@@ -127,7 +129,8 @@ def test_no_orchestrator_mutates_after_its_last_save():
     assert {"run_composite_post_processing", "_run_composite_target_wrapping"} <= mutators, "the composite wrap must count as a mutation"
     orchestrators = sorted(_CORE.glob("_main_train_suite*.py"))
     assert len(orchestrators) >= 3
-    late = [f"{p.name}:{x}" for p in orchestrators for x in _late_mutations(_SCAN.results()[p], mutators, persisters)]
+    of_file = _SCAN.results()
+    late = [f"{p.name}:{x}" for p in orchestrators for x in _late_mutations(of_file[p], mutators, persisters)]
     assert not late, f"models / metadata mutated after the last save (the saved suite will not match the returned one): {late}"
 
 

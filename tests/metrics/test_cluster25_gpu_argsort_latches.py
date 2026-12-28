@@ -16,7 +16,7 @@ def test_one_failure_latches_gpu_argsort_off(monkeypatch):
     """Two calls: the device is tried once, both results equal the CPU sort, and the flag is latched False."""
     attempts = []
 
-    def failing_device_argsort(values):
+    def failing_device_argsort(values, **_kwargs):
         """Simulate a device fault on every GPU sort and count the attempt."""
         attempts.append(1)
         raise RuntimeError("device fault")

@@ -63,39 +63,47 @@ def _literal_source(expr: ast.expr) -> str | None:
     return ast.unparse(expr)
 
 
-def _delegated_reads(files: list[Path]) -> dict[str, tuple[Path, int, str | None]]:
-    """Env vars whose name is handed to a library via a ``DELEGATED_KEYWORDS`` keyword, resolved through constants."""
-    out: dict[str, tuple[Path, int, str | None]] = {}
-    for path in files:
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        # a file that never spells a delegating keyword cannot contribute, so skip the parse and walk
-        if not any(keyword in text for keyword in DELEGATED_KEYWORDS):
-            continue
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
-            continue
-        consts = _module_constants(tree)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
+def delegated_names(text: str, tree: ast.Module | None = None) -> list[tuple[str, int]]:
+    """``(env var, line)`` for each one that a module hands to a library via a ``DELEGATED_KEYWORDS`` keyword, resolved through constants."""
+    # a file that never spells a delegating keyword cannot contribute, so skip the parse and walk
+    if not any(keyword in text for keyword in DELEGATED_KEYWORDS):
+        return []
+    tree = ast.parse(text) if tree is None else tree
+    consts = _module_constants(tree)
+    out = []
+    for node in ast.walk(tree):
+        for kw in node.keywords if isinstance(node, ast.Call) else ():
+            if kw.arg not in DELEGATED_KEYWORDS:
                 continue
-            for kw in node.keywords:
-                if kw.arg not in DELEGATED_KEYWORDS:
-                    continue
-                value = consts.get(kw.value.id, kw.value) if isinstance(kw.value, ast.Name) else kw.value
-                if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                    out.setdefault(value.value, (path, node.lineno, None))
+            value = consts.get(kw.value.id, kw.value) if isinstance(kw.value, ast.Name) else kw.value
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                out.append((value.value, node.lineno))
     return out
 
 
-def render_markdown() -> str:
+def _delegated_reads(files: list[Path]) -> dict[Path, list[tuple[str, int]]]:
+    """:func:`delegated_names` of every file that can be read and parsed."""
+    out = {}
+    for path in files:
+        try:
+            out[path] = delegated_names(path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, OSError, SyntaxError):
+            continue
+    return out
+
+
+def scan() -> tuple[dict[str, tuple[Path, int, str | None]], dict[Path, list[tuple[str, int]]]]:
+    """What :func:`render_markdown` needs from the source: the direct reads, and the delegated ones by file."""
     files = source_files()
-    reads = find_env_var_reads(files, reader_funcs=READER_FUNCS, allow_unparsed=True)
-    for name, site in _delegated_reads(files).items():
-        reads.setdefault(name, site)
+    return find_env_var_reads(files, reader_funcs=READER_FUNCS, allow_unparsed=True), _delegated_reads(files)
+
+
+def render_markdown(direct: dict[str, tuple[Path, int, str | None]], delegated: dict[Path, list[tuple[str, int]]]) -> str:
+    """The document for the results of :func:`scan`."""
+    reads = dict(direct)
+    for path, names in delegated.items():
+        for name, line in names:
+            reads.setdefault(name, (path, line, None))
     trees: dict[Path, dict[str, ast.expr]] = {}
     rows = []
     for name in sorted(reads):
@@ -116,7 +124,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="exit 1 if the committed doc differs from the generated one")
     args = parser.parse_args(argv)
-    text = render_markdown()
+    text = render_markdown(*scan())
     current = DOC.read_text(encoding="utf-8") if DOC.exists() else ""
     if args.check:
         if current != text:

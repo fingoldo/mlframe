@@ -146,6 +146,8 @@ def render_spec(spec: SelectorSpec, regenerate_hint: str) -> str:
 
 def run_generator(specs: Sequence[SelectorSpec], package_dir: Path, module_name: str, argv: Optional[Sequence[str]] = None) -> int:
     """Write (or with ``--check`` verify) one module per spec in ``package_dir``; ``--check`` returns 1 and names the stale files."""
+    from mlframe.training.io import atomic_write_bytes
+
     prog = f"python -m {module_name}"
     parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("--check", action="store_true", help="do not write; exit 1 if a module is out of date")
@@ -159,7 +161,7 @@ def run_generator(specs: Sequence[SelectorSpec], package_dir: Path, module_name:
             if current != source:
                 stale.append(path.name)
         else:
-            path.write_text(source, encoding="utf-8", newline="\n")
+            atomic_write_bytes(str(path), lambda fh, text=source: fh.write(text.encode("utf-8")))  # type: ignore[misc]
     if stale:
         sys.stdout.write(f"out of date: {', '.join(stale)}; run {prog}\n")
         return 1

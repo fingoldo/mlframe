@@ -300,7 +300,7 @@ def test_polars_categorical_column_handled():
     try:
         sel.fit(df, y)
     except (ValueError, TypeError) as e:
-        # A clean, typed rejection is acceptable behavior.
-        assert "categor" in str(e).lower() or "struct" in str(e).lower() or True
+        # A clean, typed rejection is acceptable behavior when it names what it rejects.
+        assert any(word in str(e).lower() for word in ("categor", "struct", "dtype", "'g'")), f"opaque rejection: {e}"
         return
     assert _names_out(sel), "categorical-bearing fit produced empty support"

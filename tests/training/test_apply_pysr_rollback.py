@@ -46,7 +46,7 @@ def _run_apply(monkeypatch, model, train_df, val_df, test_df, out_equations):
     from mlframe.training.configs import PreprocessingExtensionsConfig
     from mlframe.training.pipeline._pipeline_extensions_pysr import _apply_pysr_fe
 
-    monkeypatch.setattr(bruteforce, "run_pysr_feature_engineering", lambda **kwargs: model)
+    monkeypatch.setattr(bruteforce, "run_pysr_feature_engineering", lambda *_args, **kwargs: model)
     return _apply_pysr_fe(
         train_df=train_df,
         val_df=val_df,

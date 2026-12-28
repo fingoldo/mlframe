@@ -17,7 +17,7 @@ def test_operand_matrix_in_first_seen_order(monkeypatch):
     rows = rng.standard_normal((60, 500)).astype(np.float32)
     calls = []
 
-    def stub(y, X, a, b, form_ids=None):
+    def stub(y, X, a, b, form_ids=None, **_kwargs):
         """Record the call and score nothing."""
         calls.append((X.copy(), a.copy(), b.copy()))
         return np.zeros((a.shape[0], 3), np.float32), "stub"

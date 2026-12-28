@@ -1,7 +1,7 @@
 """Register-pressure factories of the radix-select, interpolation and transpose kernels of ``_gpu_resident_select_kernels``.
 
 The kernels are compiled on first use by the getters of that module (which stays under the module-size limit); the factories here compile the same sources so the register-pressure registry
-(`tests/test_meta/test_cuda_kernel_register_pressure.py`) checks every one of them for spills on a device.
+(`tests/feature_selection/gpu/test_cuda_kernel_register_pressure.py`) checks every one of them for spills on a device.
 """
 
 from __future__ import annotations

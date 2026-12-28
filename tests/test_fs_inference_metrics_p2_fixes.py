@@ -178,7 +178,7 @@ def test_32_f12_stability_votes_are_scale_normalised(monkeypatch: pytest.MonkeyP
     class Small(DummyRegressor):
         """Small-scale importances."""
 
-    def fake_fi(model, current_features, **_kw):
+    def fake_fi(model, current_features, *_args, **_kw):
         """Importances by estimator type."""
         if isinstance(model, Big):
             return {"f0": 100.0, "f1": 90.0, "f2": 0.0}

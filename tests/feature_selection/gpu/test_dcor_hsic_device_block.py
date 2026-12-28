@@ -57,7 +57,7 @@ def test_hsic_device_block_equals_host_gather(monkeypatch, seed):
     want = _hsic_batch(block, y, n_sample=400, random_state=seed)
     seen = []
     real = hsic_twin.hsic_biased_columns_dev
-    monkeypatch.setattr(hsic_twin, "hsic_biased_columns_dev", lambda xs, lc, denom: (seen.append(type(xs)), real(xs, lc, denom))[1])
+    monkeypatch.setattr(hsic_twin, "hsic_biased_columns_dev", lambda xs, lc, denom, **_kwargs: (seen.append(type(xs)), real(xs, lc, denom, **_kwargs))[1])
     got = _hsic_batch(block, y, n_sample=400, random_state=seed, device_block=dev)
     assert seen == [cp.ndarray]
     np.testing.assert_array_equal(got, want)

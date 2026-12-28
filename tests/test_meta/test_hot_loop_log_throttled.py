@@ -8,13 +8,13 @@ bare level call reappears inside a ``for``/``while`` body in any of these files.
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
 import pytest
 
-import mlframe
+from py_ci_shared._core import nodes_of, walk
+from tests.test_meta._repo_files import PACKAGE_DIR
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 
 _FILES = [
     "evaluation/_bootstrap_fused_binary_bundle.py",
@@ -38,10 +38,8 @@ _BARE_LEVELS = {"warning", "error", "exception", "critical", "warn"}
 def _bare_level_calls_in_loops(tree: ast.AST) -> list[int]:
     """Line numbers of bare ``logger``-style level calls nested inside a loop body."""
     found: list[int] = []
-    for loop in ast.walk(tree):
-        if not isinstance(loop, (ast.For, ast.While, ast.AsyncFor)):
-            continue
-        for node in ast.walk(loop):
+    for loop in nodes_of(tree, ast.For, ast.While, ast.AsyncFor):
+        for node in walk(loop):
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)

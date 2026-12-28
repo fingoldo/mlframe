@@ -563,12 +563,19 @@ def _drift_invariant_cache_key(
 
 def _compute_drift_invariant(
     train_df: Any, val_df: Any, test_df: Any,
-    *, warn_threshold_z: float, feature_names: Optional[list[str]],
+    *, warn_threshold_z: float, feature_names: Optional[list[str]], max_features_in_log: int,
 ) -> dict[str, Any]:
     """Target-invariant half of the drift report: per-feature z-stats, the drift candidate list, and the categorical PSI. Depends only on the frames + names +
     threshold; the caller layers the per-target FI-weighted aggregate on top.
     """
-    cols = _numeric_columns(train_df) if feature_names is None else feature_names
+    if feature_names is None:
+        cols = _numeric_columns(train_df)
+        _cat_feature_names: list[str] = []
+    else:
+        # Named categorical columns belong to the PSI half below: their labels have no mean, and the float cast in the loop would raise on them.
+        _cat_set = set(_categorical_columns(train_df))  # built once, not once per feature (28-F71)
+        cols = [c for c in feature_names if c not in _cat_set]
+        _cat_feature_names = [c for c in feature_names if c in _cat_set]
     per_feature: dict[str, dict[str, float]] = {}
     candidates: list[tuple[str, float]] = []
     # bench-attempt-rejected 2026-05-23: tried vectorising as train_df[cols].mean() + .std(ddof=0) once per side. profiling bench bench_feature_drift_vectorize.py
@@ -631,10 +638,10 @@ def _compute_drift_invariant(
     # categorical side too, not just the numeric z-stat side above -- forwarding the raw list would let numeric column names in `feature_names` get treated as
     # categorical (value_counts on floats), which compute_categorical_drift_psi's own default (_categorical_columns) never does.
     if feature_names is not None:
-        _cat_set = set(_categorical_columns(train_df))  # built once, not once per feature (28-F71)
-        _cat_feature_names = [c for c in feature_names if c in _cat_set]
         if _cat_feature_names:
-            categorical_psi = compute_categorical_drift_psi(train_df, val_df, test_df, feature_names=_cat_feature_names)
+            categorical_psi = compute_categorical_drift_psi(
+                train_df, val_df, test_df, feature_names=_cat_feature_names, max_features_in_log=max_features_in_log
+            )
         else:
             # compute_categorical_drift_psi treats an EMPTY feature_names list as "not provided" (its own `cols = feature_names or _categorical_columns(...)` falls back on an
             # empty list) -- short-circuit here so a restriction with zero categorical overlap stays honored as zero, not silently widened back to every categorical column.
@@ -646,7 +653,7 @@ def _compute_drift_invariant(
                 "n_categorical_features": 0,
             }
     else:
-        categorical_psi = compute_categorical_drift_psi(train_df, val_df, test_df)
+        categorical_psi = compute_categorical_drift_psi(train_df, val_df, test_df, max_features_in_log=max_features_in_log)
     return {
         "per_feature": per_feature,
         "candidates": candidates,
@@ -704,7 +711,7 @@ def compute_feature_distribution_drift(
         if _invariant is None:
             _invariant = _compute_drift_invariant(
                 train_df, val_df, test_df,
-                warn_threshold_z=warn_threshold_z, feature_names=feature_names,
+                warn_threshold_z=warn_threshold_z, feature_names=feature_names, max_features_in_log=max_features_in_log,
             )
             if _cache_key is not None:
                 if len(_DRIFT_INVARIANT_CACHE) >= _DRIFT_INVARIANT_CACHE_MAX:

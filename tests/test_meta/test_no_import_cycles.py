@@ -16,15 +16,15 @@ from pathlib import Path
 
 from py_ci_shared.import_cycles import assert_no_import_cycles
 
-import mlframe
 
 import pytest
 
+from tests.test_meta._repo_files import PACKAGE_DIR
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 _BASELINE = Path(__file__).resolve().parent / "_import_cycles_baseline.json"
 
 

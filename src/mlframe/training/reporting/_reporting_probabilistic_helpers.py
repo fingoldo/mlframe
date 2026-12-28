@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 # Share the parent module's logger (logging.getLogger returns the same object for a given name, so this is identical to importing it) so the INFO-gate that guards
 # the sklearn classification_report cost is controlled from one place. classification_report itself is still accessed through the module below so callers can swap
 # the fallback at runtime.
+from mlframe.utils.call_signature import callable_accepts_param
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.training.reporting._reporting")
@@ -172,10 +173,9 @@ def _report_probabilist_omits_only_row_logged(is_multilabel, probs, print_report
 def _report_probabilist_each_column_bit_identical(custom_ice_metric, targets, probs, _per_class_ice, integral_error):
     """Block of report_probabilistic_model_perf starting at ``if custom_ice_metric:``."""
     if custom_ice_metric:
-        try:
-            _full_res = custom_ice_metric(y_true=targets, y_score=probs, return_per_class=True)
-        except TypeError:
-            _full_res = custom_ice_metric(y_true=targets, y_score=probs)
+        # By signature: a TypeError raised inside the metric is a failure to report, not a missing parameter.
+        _per_class_kwargs = {"return_per_class": True} if callable_accepts_param(custom_ice_metric, "return_per_class") else {}
+        _full_res = custom_ice_metric(y_true=targets, y_score=probs, **_per_class_kwargs)
         if isinstance(_full_res, tuple) and len(_full_res) == 2 and isinstance(_full_res[1], dict):
             integral_error, _per_class_ice = _full_res
         else:

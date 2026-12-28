@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from py_ci_shared.git_changed_lines import changed_lines, lines_for
 from py_ci_shared.mutation_teeth import assert_no_new_surviving_mutant
 
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._repo_files import repo_files
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TESTS_DIR = REPO_ROOT / "tests"
@@ -41,26 +43,31 @@ _EXTRA_SUITES = {
 }
 
 
-def _suites_for(module: Path) -> list[Path]:
-    """Repo-relative ``test_*.py`` files under ``tests/`` that import *module* by its dotted path, shortest path first.
+def _suites_for(modules: Iterable[Path]) -> dict[Path, list[Path]]:
+    """For each module, the repo-relative ``test_*.py`` files under ``tests/`` that import it by its dotted path, shortest path first. Each file is read once.
 
     Meta-tests are excluded: they name modules to check structure, not behaviour. A suite is any other test file that names the module's dotted import path, so a module whose tests are not called
     ``test_<stem>.py`` (most of mlframe) still gets its suites; a file that never names the module is not its suite. ``_EXTRA_SUITES`` adds the suites that reach the module only through
     its public class.
     """
-    dotted = ".".join(module.with_suffix("").parts[1:])
-    found = []
+    found: dict[Path, list[Path]] = {module: [] for module in modules}
+    if not found:
+        return found
+    dotted = {module: ".".join(module.with_suffix("").parts[1:]) for module in found}
     scanned = 0
-    for path in TESTS_DIR.rglob("test_*.py"):
+    for path in repo_files(TESTS_DIR, "test_*.py"):
         scanned += 1
         if "test_meta" in path.relative_to(TESTS_DIR).parts:
             continue
-        if dotted in path.read_text(encoding="utf-8", errors="replace"):
-            found.append(path)
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for module, name in dotted.items():
+            if name in text:
+                found[module].append(path)
     assert_scanned_enough(scanned, "tests")
-    found.sort(key=lambda p: (len(p.parts), p.as_posix()))
-    extra = [REPO_ROOT / p for p in _EXTRA_SUITES.get(module.as_posix(), []) if REPO_ROOT / p not in found]
-    return [p.relative_to(REPO_ROOT) for p in found + extra]
+    for module, suites in found.items():
+        suites.sort(key=lambda p: (len(p.parts), p.as_posix()))
+        suites += [REPO_ROOT / p for p in _EXTRA_SUITES.get(module.as_posix(), []) if REPO_ROOT / p not in suites]
+    return {module: [p.relative_to(REPO_ROOT) for p in suites] for module, suites in found.items()}
 
 
 def _changed_production_modules() -> list[Path]:
@@ -75,17 +82,17 @@ def _changed_production_modules() -> list[Path]:
     for path in sorted(changed):
         if path.parts[:2] != ("src", "mlframe") or path.suffix != ".py" or path.name == "__init__.py":
             continue
-        if not lines_for(changed, path):
-            continue
-        if _suites_for(path):
+        if lines_for(changed, path):
             modules.append(path)
-    return modules
+    suites = _suites_for(modules)
+    return [module for module in modules if suites[module]]
 
 
-_MODULES = _changed_production_modules()
+_RUN = os.environ.get("MLFRAME_RUN_MUTATION") == "1"
+_MODULES = _changed_production_modules() if _RUN else []  # looked up only for a sweep: it reads every test file
 
 
-@pytest.mark.skipif(os.environ.get("MLFRAME_RUN_MUTATION") != "1", reason="mutation sweep runs only when MLFRAME_RUN_MUTATION=1 (it is minutes per mutant)")
+@pytest.mark.skipif(not _RUN, reason="mutation sweep runs only when MLFRAME_RUN_MUTATION=1 (it is minutes per mutant)")
 @pytest.mark.skipif(not _MODULES, reason=f"no changed src/mlframe module with a suite under tests/ against {BASE_REV}")
 @pytest.mark.parametrize("module", _MODULES, ids=lambda p: p.as_posix())
 def test_changed_lines_are_killed_by_their_module_tests(module, request):
@@ -93,7 +100,7 @@ def test_changed_lines_are_killed_by_their_module_tests(module, request):
     changed = changed_lines(REPO_ROOT, rev=BASE_REV, include_untracked=False)
     assert_no_new_surviving_mutant(
         module,
-        _suites_for(module),
+        _suites_for([module])[module],
         REPO_ROOT,
         BASELINE,
         request,

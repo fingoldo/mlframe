@@ -28,7 +28,7 @@ def test_matrix_projections_equal_the_block_path(monkeypatch):
     in_place, separate, names, basis = _frames()
     calls = []
     real = _fast_host_ops.rows_of_columns
-    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", lambda cols: calls.append(len(cols)) or real(cols))
+    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", lambda cols, **_kwargs: calls.append(len(cols)) or real(cols, **_kwargs))
     g_block, p_block = D._unit_projections(separate, names, basis)
     assert calls
     calls.clear()

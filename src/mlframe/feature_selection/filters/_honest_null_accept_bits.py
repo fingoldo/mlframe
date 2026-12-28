@@ -603,6 +603,7 @@ extern "C" __global__ void label_bits_transpose(const unsigned int* __restrict__
     const int pw = blockIdx.y;
     const int t = threadIdx.x;
     const int perm = pw * 32 + t;
+    // coalescing-ok: a bit transpose is strided on one side in any layout; each word is read once, adjacent words by adjacent blocks
     unsigned int x = (perm < nb) ? yb[(long long)perm * YW + w] : 0u;
 #pragma unroll
     for (int j = 16, mk = 0x0000FFFF; j != 0; j >>= 1, mk ^= (mk << j)) {

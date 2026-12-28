@@ -109,7 +109,7 @@ def test_chooser_records_the_residency_it_decided_under(monkeypatch):
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: False)
     monkeypatch.setattr(fr, "_STATE", {"record": {"resident": True, "machines": {}}})
     notes = []
-    monkeypatch.setattr("mlframe.feature_selection.filters._ktc_fallback._note_ktc", lambda *a: notes.append(a))
+    monkeypatch.setattr("mlframe.feature_selection.filters._ktc_fallback._note_ktc", lambda *a, **_kwargs: notes.append(a))
     assert ktc_device_chooser(owner.__name__, "fake")(10_000)
     assert seen == {"n_samples": 10_000, "data_in_residency": "device", "data_out_residency": "device"}
     assert notes[-1] == ("fake", 10_000, True, "device", "device")

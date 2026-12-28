@@ -122,7 +122,7 @@ def test_mi_direct_gpu_fault_trips_breaker(monkeypatch):
         """Fake is cuda available."""
         return True
 
-    def _boom(**kwargs):
+    def _boom(*_args, **kwargs):
         """Helper that boom."""
         raise RuntimeError("simulated CUDA launch failure")
 

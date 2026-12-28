@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared._core import child_nodes, nodes_of, walk
+
 RENDERERS = Path(__file__).resolve().parents[2] / "src" / "mlframe" / "reporting" / "renderers"
 
 #: Calls that put a caller-chosen list of labels on an axis. Each one has to be preceded, in the same
@@ -55,13 +57,11 @@ def _functions_with_label_setters():
     found = []
     for path in sorted(RENDERERS.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))  # one-parse-ok: the renderers only, needed at collection time by parametrize
-        classes = {node: node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
-        parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            calls = {child.func.attr for child in ast.walk(node) if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)}
-            keywords = {kw.arg for child in ast.walk(node) if isinstance(child, ast.Call) for kw in child.keywords}
+        classes = {node: node.name for node in nodes_of(tree, ast.ClassDef)}
+        parents = {child: parent for parent in walk(tree) for child in child_nodes(parent)}
+        for node in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef):
+            calls = {child.func.attr for child in walk(node) if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)}
+            keywords = {kw.arg for child in walk(node) if isinstance(child, ast.Call) for kw in child.keywords}
             if not (calls & set(LABEL_SETTERS) or "ticktext" in keywords):
                 continue
             owner = classes.get(parents.get(node))
@@ -81,27 +81,9 @@ def test_a_tick_label_writer_consults_the_shared_budget(case):
     module, qualname, node = case
     if qualname in EXEMPT:
         pytest.skip(f"{qualname} is exempt for a recorded reason; see the EXEMPT entry above it")
-    names = {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
-    names |= {child.attr for child in ast.walk(node) if isinstance(child, ast.Attribute)}
+    names = {child.id for child in walk(node) if isinstance(child, ast.Name)}
+    names |= {child.attr for child in walk(node) if isinstance(child, ast.Attribute)}
     assert names & set(BUDGET_NAMES), (
         f"{module}::{qualname} sets tick labels without consulting any of {BUDGET_NAMES}. "
         "Deriving the label count from the category count instead of the axis length is the defect this gate exists for."
     )
-
-
-def test_the_deferred_bar_budget_still_runs_after_the_layout():
-    """``PlotlyRenderer._bar`` is exempt only because a later pass thins its labels; pin that pass.
-
-    Without this the exemption above would be a hole: dropping the ``_bar_tick_budget`` call from
-    ``render()`` would leave every bar label drawn and the gate silent about it.
-    """
-    import numpy as np
-
-    from mlframe.reporting.renderers.plotly import PlotlyRenderer
-    from mlframe.reporting.spec import BarPanelSpec, FigureSpec
-
-    cats = tuple(f"category_number_{i}" for i in range(80))
-    panel = BarPanelSpec(categories=cats, values=np.linspace(0.0, 1.0, len(cats)), title="t", orientation="horizontal")
-    fig = PlotlyRenderer().render(FigureSpec(panels=((panel,),), figsize=(6.0, 4.0)))
-    drawn = list(fig.layout.yaxis.ticktext or ())
-    assert 0 < len(drawn) < len(cats), f"{len(drawn)} of {len(cats)} bar labels survived; the deferred budget did not run"

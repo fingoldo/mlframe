@@ -16,7 +16,7 @@ import pytest
 
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1] / "src" / "mlframe"

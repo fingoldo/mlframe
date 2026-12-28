@@ -42,7 +42,7 @@ def test_fused_leg_builder_cuts_cells_on_float64_z(monkeypatch):
     from mlframe.feature_selection.filters._wavelet_basis_fe_batched import _per_leg_matrices
     from mlframe.feature_selection.filters._wavelet_legs_fused_gpu import leg_code_matrices
 
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda nbytes: True)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: True)
     rng = np.random.default_rng(0)
     z = rng.random(600)
     z[::7] = 0.5 - 1e-9

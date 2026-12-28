@@ -366,7 +366,7 @@ def test_f8_adaptive_scorer_accepts_sample_weight_kwarg_without_crashing():
 
 def test_f8_confidence_analysis_threads_sample_weight_into_catboost_fit(monkeypatch):
     """F8: confidence analysis threads sample weight into catboost fit."""
-    from mlframe.training import _confidence_analysis
+    from mlframe.training import _confidence_analysis, _model_factories
 
     if _confidence_analysis.CatBoostRegressor is None:
         pytest.skip("catboost not installed")
@@ -380,7 +380,7 @@ def test_f8_confidence_analysis_threads_sample_weight_into_catboost_fit(monkeypa
         return real_fit(self, X, y, **kwargs)
 
     monkeypatch.setattr(_confidence_analysis.CatBoostRegressor, "fit", spy_fit)
-    monkeypatch.setattr(_confidence_analysis, "CUDA_IS_AVAILABLE", False, raising=False)
+    monkeypatch.setattr(_model_factories, "CUDA_IS_AVAILABLE", False)
 
     rng = np.random.default_rng(0)
     n = 200

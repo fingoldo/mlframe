@@ -18,16 +18,15 @@ Three checks:
 
 from __future__ import annotations
 
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
 
-from py_ci_shared._core import walk
-from pathlib import Path
+from py_ci_shared._core import parse_file
 
 import pytest
 
-import mlframe
 
 from tests.test_meta._eviction_scan import discarded_evictions, eviction_facts, evictions_from_facts, marked_evict_ok, silent_miss_readers
 from tests.test_meta._gates_pass import add_scan
@@ -43,11 +42,11 @@ from tests.test_meta._module_mutable_state import (
     module_qualname,
     skeleton_module,
 )
-from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 REPO_ROOT = MLFRAME_DIR.parent.parent
 _EXEMPT_PATH_FRAGMENTS = ("__pycache__", "legacy", "profiling", "explore", "_benchmarks")
 
@@ -57,7 +56,7 @@ OVERFLOW_TESTS = {}
 
 def _files() -> list:
     """The files this check reads."""
-    files = sorted(MLFRAME_DIR.rglob("*.py"))
+    files = repo_files(MLFRAME_DIR)
     assert_scanned_enough(len(files), "src/mlframe")
     return [py for py in files if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
@@ -155,13 +154,13 @@ def test_overflow_tests_exist_and_name_their_registry():
         rel, name = key.rsplit(":", 1)
         test_path = REPO_ROOT / test_rel
         assert test_path.exists(), f"overflow test {test_rel} for {key} is missing"
-        test_tree = parsed_ast(test_path)  # one-parse-ok: one file named by OVERFLOW_TESTS
-        referenced = {n.id for n in walk(test_tree) if isinstance(n, ast.Name)} | {n.attr for n in walk(test_tree) if isinstance(n, ast.Attribute)}
-        referenced |= {n.value for n in walk(test_tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        test_tree = parse_file(test_path)  # one-parse-ok: one file named by OVERFLOW_TESTS
+        referenced = {n.id for n in nodes_of(test_tree, ast.Name)} | {n.attr for n in nodes_of(test_tree, ast.Attribute)}
+        referenced |= {n.value for n in nodes_of(test_tree, ast.Constant) if isinstance(n.value, str)}
         # The registry itself, or one of its own constants (``<NAME>_MAX`` sizes the overflow the test drives).
         assert any(r == name or r.startswith(name + "_") for r in referenced), f"{test_rel} never refers to {name}"
-        tree = parsed_ast(MLFRAME_DIR / rel)  # one-parse-ok: one file named by OVERFLOW_TESTS
-        assert tree is not None and name in silent_miss_readers(tree), f"{key} is no longer an obligation registry; drop it from OVERFLOW_TESTS"
+        tree = parse_file(MLFRAME_DIR / rel)  # one-parse-ok: one file named by OVERFLOW_TESTS
+        assert name in silent_miss_readers(tree), f"{key} is no longer an obligation registry; drop it from OVERFLOW_TESTS"
 
 
 _BUGGY_REGISTRY = """
@@ -286,7 +285,7 @@ def test_statement_walk_is_the_statement_subsequence_of_the_full_walk():
 
     tree = ast.parse(_NESTED_SOURCE)  # one-parse-ok: synthetic source
     kinds = (ast.stmt, ast.excepthandler, ast.match_case)
-    assert walk_statements(tree) == [n for n in ast.walk(tree) if isinstance(n, kinds) or n is tree]
-    assert function_defs(tree) == [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    assert walk_statements(tree) == [n for n in walk(tree) if isinstance(n, kinds) or n is tree]
+    assert function_defs(tree) == [n for n in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef)]
     outer = function_defs(tree)[0]
-    assert walk_statements(outer) == [n for n in ast.walk(outer) if isinstance(n, kinds) or n is outer]
+    assert walk_statements(outer) == [n for n in walk(outer) if isinstance(n, kinds) or n is outer]

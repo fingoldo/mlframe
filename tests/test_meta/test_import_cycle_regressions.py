@@ -7,18 +7,17 @@ top-level edge back to the parent is reintroduced.
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 from py_ci_shared._core.perfile import checked_per_file, run_check
 from py_ci_shared.import_cycles import import_graph_check
 
-import mlframe
+from tests.test_meta._repo_files import PACKAGE_DIR
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 
 # (child module file relative to mlframe, parent module dotted name it must not import at top level)
 _CHILD_PARENT_EDGES = [
@@ -58,18 +57,13 @@ def _build_graph():
 _GRAPH = gates.add(_build_graph)
 
 
-@pytest.fixture(scope="module")
-def _import_graph():
-    """Load-time import graph of the package from py_ci_shared (defs, ``TYPE_CHECKING`` and ``__main__`` bodies excluded)."""
-    return _GRAPH()
-
-
 @pytest.mark.parametrize("child_rel, parent_dotted", _CHILD_PARENT_EDGES, ids=[c for c, _ in _CHILD_PARENT_EDGES])
-def test_child_does_not_import_parent_at_module_top(child_rel, parent_dotted, _import_graph):
+def test_child_does_not_import_parent_at_module_top(child_rel, parent_dotted):
     """The child module must not bind its parent at import time."""
     child_dotted = "mlframe." + child_rel[:-3].replace("/", ".")
     if child_rel.endswith("/__init__.py"):
         child_dotted = "mlframe." + child_rel[: -len("/__init__.py")].replace("/", ".")
-    assert child_dotted in _import_graph, f"{child_rel} is not in the scanned package"
-    imported = {event.target for event in _import_graph[child_dotted].events}
+    graph = _GRAPH()
+    assert child_dotted in graph, f"{child_rel} is not in the scanned package"
+    imported = {event.target for event in graph[child_dotted].events}
     assert parent_dotted not in imported, f"{child_rel} imports {parent_dotted} at module top-level again: this closes an import cycle"

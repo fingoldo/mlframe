@@ -108,6 +108,7 @@ void row_attention_stage4_fused(
     int t = threadIdx.x;
     if (t >= K) return;
 
+    // coalescing-ok: a gather by neighbour id; a thread reads one whole row of k_proj, head_dim adjacent elements, and uses every byte
     // Stage 1: compute logit for this thread's neighbour. Each thread handles one of the K neighbours.
     // 64-bit offsets: q * head_dim and nid * head_dim pass 2^31 for tens of millions of queries or key rows.
     const long long qK = (long long)q * K;

@@ -28,6 +28,7 @@ extern "C" __global__ void crossing_cuts(const {REAL}* __restrict__ s, const lon
     const long long rem = n % n_bins;
     const long long st = (long long)b * base + (((long long)b < rem) ? (long long)b : rem);
     starts[b] = st;
+    // coalescing-ok: one thread per bin reads two adjacent values at its rank: n_bins reads in the whole launch
     if (b >= 1) {
         cuts[b - 1] = s[st];
         crossing[b - 1] = (s[st - 1] < s[st]) ? 0 : 1;

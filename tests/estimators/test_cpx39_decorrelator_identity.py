@@ -63,6 +63,7 @@ def test_dropped_set_is_positions_on_a_named_column_frame(seed, threshold):
     dec = MyDecorrelator(threshold=threshold).fit(X)
     dropped = dec.correlated_features_
     assert dropped == _reference_double_loop(X, threshold)
+    assert dropped, "the frame has correlated columns, so there is a position to look at"
     assert all(isinstance(c, (int, np.integer)) for c in dropped), f"correlated_features_ carries labels rather than positions: {sorted(dropped)[:5]}"
 
 

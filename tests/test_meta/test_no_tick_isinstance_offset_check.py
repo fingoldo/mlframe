@@ -19,9 +19,11 @@ from pathlib import Path
 
 import orjson
 import pytest
+from py_ci_shared._core import walk
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +46,7 @@ def _names_a_tick_class(node: ast.AST) -> bool:
 def _isinstance_tick_calls(tree: ast.Module) -> list[tuple[int, str]]:
     """``[(lineno, "isinstance(..., Tick)" or "isinstance(..., (..., Tick, ...))"), ...]``."""
     out: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "isinstance"):
             continue
         if len(node.args) != 2:
@@ -59,7 +61,7 @@ def _isinstance_tick_calls(tree: ast.Module) -> list[tuple[int, str]]:
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(py for scan_dir in _SCAN_DIRS for py in scan_dir.rglob("*.py"))
+    return sorted(py for scan_dir in _SCAN_DIRS for py in repo_files(scan_dir))
 
 
 def _files() -> list:

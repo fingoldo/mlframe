@@ -36,6 +36,7 @@ from ._oof_split import (
     _disable_early_stopping,
     _slice_rows,
 )
+from mlframe.utils.call_signature import fit_takes_target
 from mlframe.utils.log_throttle import log_throttle
 
 
@@ -103,10 +104,9 @@ def _transform_pair_via(
         return pp.transform(subset_to_fit_columns(X_train, pp)), pp.transform(subset_to_fit_columns(X_holdout, pp))
     # Unfitted pre_pipeline: fit a clone on the train slice (leak-free) and reuse it for both slices so the OOF lives in the deployed space.
     pp_fit = clone(pp)
-    try:
+    if fit_takes_target(pp_fit):
         pp_fit.fit(X_train, y_train)
-    except TypeError:
-        # Some unsupervised pipelines expose fit(X) only.
+    else:
         pp_fit.fit(X_train)
     return pp_fit.transform(X_train), pp_fit.transform(X_holdout)
 

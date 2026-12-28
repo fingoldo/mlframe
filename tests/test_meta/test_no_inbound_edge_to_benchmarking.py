@@ -20,16 +20,17 @@ from pathlib import Path
 
 import pytest
 
-import mlframe
+from py_ci_shared._core import child_nodes, walk
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import imported_package_dir, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 # Anchored on THIS checkout, not on ``mlframe.__file__``. Several editable installs share one site-packages here, so
 # ``import mlframe`` can resolve to a sibling worktree and a gate keyed off it then silently audits the wrong source.
 MLFRAME_DIR = Path(__file__).resolve().parents[2] / "src" / "mlframe"
-IMPORTED_MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+IMPORTED_MLFRAME_DIR = imported_package_dir()
 PKG_NAME = "mlframe"
 BENCHMARKING_PKG = f"{PKG_NAME}.benchmarking"
 
@@ -79,7 +80,7 @@ def _top_level_internal_imports(tree: ast.AST, current: str) -> set[str]:
     """
     out: set[str] = set()
     current_parts = current.split(".")
-    for node in ast.iter_child_nodes(tree):
+    for node in child_nodes(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.startswith(PKG_NAME):
@@ -98,7 +99,7 @@ def _top_level_internal_imports(tree: ast.AST, current: str) -> set[str]:
         elif isinstance(node, ast.If):
             # ``if TYPE_CHECKING:`` bodies never run; ``try: import optdep`` bodies do. The cycle
             # detector accepts the same conservative over-count here rather than miss a real edge.
-            for sub in ast.walk(node):
+            for sub in walk(node):
                 if isinstance(sub, ast.Import):
                     for alias in sub.names:
                         if alias.name.startswith(PKG_NAME):
@@ -114,7 +115,7 @@ def _files() -> list:
     benchmarking_dir = MLFRAME_DIR / "benchmarking"
     return [
         py
-        for py in sorted(MLFRAME_DIR.rglob("*.py"))
+        for py in repo_files(MLFRAME_DIR)
         # intra-package imports are fine; only INBOUND edges are forbidden
         if "__pycache__" not in py.parts and not py.name.endswith(".py.old") and not py.is_relative_to(benchmarking_dir)
     ]

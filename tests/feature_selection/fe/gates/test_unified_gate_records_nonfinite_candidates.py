@@ -13,7 +13,7 @@ def _run(monkeypatch, mis, floor=0.1):
     """Run the gate with a stubbed batch MI returning ``mis`` and return (kept, sink records)."""
     y = np.arange(30) % 2
 
-    def _stub(arr, y_arg, nbins=10):
+    def _stub(arr, y_arg, nbins=10, **_kwargs):
         """The observed y gets ``mis``; a permuted y (the family null) gets a tiny MI so the null does not raise the floor."""
         same = np.array_equal(np.asarray(y_arg), y)
         return np.asarray(mis if same else [0.001] * len(mis), dtype=np.float64)

@@ -20,14 +20,13 @@ from pathlib import Path
 
 import pytest
 
-import mlframe
-
-from tests.test_meta._shared_ast_cache import parsed_ast
+from py_ci_shared._core import child_nodes, parse_file, walk
+from tests.test_meta._repo_files import imported_package_dir
 
 # Anchored on THIS checkout, not on ``mlframe.__file__`` -- see test_no_inbound_edge_to_benchmarking.py
 # for why (several editable installs can share one site-packages).
 MLFRAME_DIR = Path(__file__).resolve().parents[2] / "src" / "mlframe"
-IMPORTED_MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+IMPORTED_MLFRAME_DIR = imported_package_dir()
 PKG_NAME = "mlframe"
 
 #: sibling module -> the facade(s) it must not top-level-import back. Mirrors
@@ -57,7 +56,7 @@ def _top_level_internal_imports(tree: ast.AST, current: str) -> set[str]:
     """
     out: set[str] = set()
     current_parts = current.split(".")
-    for node in ast.iter_child_nodes(tree):
+    for node in child_nodes(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.startswith(PKG_NAME):
@@ -73,7 +72,7 @@ def _top_level_internal_imports(tree: ast.AST, current: str) -> set[str]:
                 if base_parts and base_parts[0] == PKG_NAME:
                     out.add(".".join(base_parts))
         elif isinstance(node, ast.If):
-            for sub in ast.walk(node):
+            for sub in walk(node):
                 if isinstance(sub, ast.Import):
                     for alias in sub.names:
                         if alias.name.startswith(PKG_NAME):
@@ -108,9 +107,7 @@ def test_no_sibling_top_level_imports_its_own_facade() -> None:
     for sibling, facades in _FORBIDDEN_BACKIMPORTS.items():
         path = _module_path(sibling)
         assert path.is_file(), f"{sibling} -> expected source at {path}, which does not exist -- update _FORBIDDEN_BACKIMPORTS"
-        tree = parsed_ast(path)  # one-parse-ok: one module named by the table of facades
-        if tree is None:
-            continue
+        tree = parse_file(path)  # one-parse-ok: one module named by the table of facades
         imported = _top_level_internal_imports(tree, sibling)
         for facade in facades:
             if facade in imported:

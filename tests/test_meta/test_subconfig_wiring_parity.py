@@ -12,16 +12,12 @@ the production corpus — NOT just the underlying class name. A class can be ins
 
 from __future__ import annotations
 
-import inspect
-from pathlib import Path
 
 import pytest
-from pydantic import BaseModel
 
-import mlframe
-from mlframe.training import configs as configs_module
+from tests.test_meta._declared import ConfigClass, config_classes
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+from tests.test_meta._production_text import found_in_production
 
 # Hard whitelist for sub-config fields known to be consumed via routes the bare-name grep can't see. Cite consumer location.
 _KNOWN_INDIRECT_SUBCONFIGS: dict[str, str] = {}
@@ -30,84 +26,36 @@ _KNOWN_INDIRECT_SUBCONFIGS: dict[str, str] = {}
 _USER_DEFERRED_SUBCONFIGS: dict[str, str] = {}
 
 
-def _consumer_corpus() -> str:
-    """Returns ``'\n'.join(chunks)`` (after 2 setup steps)."""
-    chunks: list[str] = []
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if py.resolve() == Path(configs_module.__file__).resolve():
-            continue
-        if "test" in py.parts or "__pycache__" in py.parts:
-            continue
-        try:
-            chunks.append(py.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-    return "\n".join(chunks)
+def _subconfig_fields() -> list[tuple[ConfigClass, str]]:
+    """Every field whose annotation names a config class, also inside ``Optional[...]`` or ``Union[...]``."""
+    models = {cls.name for cls in config_classes()}
+    return [(cls, name) for cls in config_classes() for name, field in cls.model_fields.items() if field.type_names & models]
 
 
-def _is_basemodel_field(cls: type[BaseModel], field_name: str) -> bool:
-    """Does this field's annotation resolve to a BaseModel subclass?
-
-    Looks through ``Optional[...]`` / ``Union[...]`` wrappers — many sub-config fields are typed as ``Optional[LinearModelConfig]``.
-    """
-    field_info = cls.model_fields[field_name]
-    annotation = field_info.annotation
-    # Pydantic v2 stores the annotation post-resolution. Walk Union args.
-    args = getattr(annotation, "__args__", ())
-    candidates = (annotation, *args) if args else (annotation,)
-    for cand in candidates:
-        try:
-            if inspect.isclass(cand) and issubclass(cand, BaseModel):
-                return True
-        except TypeError:
-            continue
-    return False
-
-
-def _subconfig_fields() -> list[tuple[type[BaseModel], str]]:
-    """Returns ``out`` (after 2 setup steps)."""
-    out: list[tuple[type[BaseModel], str]] = []
-    for _, obj in inspect.getmembers(configs_module, inspect.isclass):
-        if not (issubclass(obj, BaseModel) and obj is not BaseModel):
-            continue
-        if obj.__module__ not in {
-            configs_module.__name__,
-            f"{configs_module.__package__}._preprocessing_configs",
-            f"{configs_module.__package__}._model_configs",
-            f"{configs_module.__package__}._training_runtime_configs",
-            f"{configs_module.__package__}._composite_target_discovery_config",
-            f"{configs_module.__package__}._reporting_configs",
-            f"{configs_module.__package__}._configs_base",
-            f"{configs_module.__package__}._feature_selection_config",
-        }:
-            continue
-        for field_name in obj.model_fields:
-            if _is_basemodel_field(obj, field_name):
-                out.append((obj, field_name))
-    return out
-
-
-def _is_threaded(field_name: str, corpus: str) -> bool:
+def _is_threaded(field_name: str, found: set[str]) -> bool:
     """A sub-config field is threaded if its bare name appears as an attribute access (``cfg.field_name``) OR a kwarg pass-through (``field_name=...``) somewhere in
     production code.
     """
-    return f".{field_name}" in corpus or f"{field_name}=" in corpus
+    return f".{field_name}" in found or f"{field_name}=" in found
+
+
+_field_uses = found_in_production(lambda: [text for _, name in _subconfig_fields() for text in (f".{name}", f"{name}=")])
 
 
 def test_every_subconfig_field_is_threaded():
     """Every subconfig field is threaded."""
-    corpus = _consumer_corpus()
+    found = _field_uses()
     fields = _subconfig_fields()
     assert fields, "no BaseModel-typed sub-config fields found"
 
     orphaned: list[str] = []
     for cls, field_name in fields:
-        qualified = f"{cls.__name__}.{field_name}"
+        qualified = f"{cls.name}.{field_name}"
         if qualified in _KNOWN_INDIRECT_SUBCONFIGS:
             continue
         if qualified in _USER_DEFERRED_SUBCONFIGS:
             continue
-        if not _is_threaded(field_name, corpus):
+        if not _is_threaded(field_name, found):
             orphaned.append(qualified)
 
     if orphaned:

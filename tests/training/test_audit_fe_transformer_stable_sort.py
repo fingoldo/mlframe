@@ -211,7 +211,7 @@ def test_hard_row_attention_uses_lexsort_replaces_argpartition(monkeypatch) -> N
     """Rows with tied absolute residual become anchors in row order, and a larger residual goes first."""
     from mlframe.feature_engineering.transformer import hard_row_attention
 
-    monkeypatch.setattr(hard_row_attention, "_fit_baseline_predict", lambda Xt, y_t, **kwargs: np.zeros(len(y_t)))
+    monkeypatch.setattr(hard_row_attention, "_fit_baseline_predict", lambda Xt, y_t, *_args, **kwargs: np.zeros(len(y_t)))
     X = np.column_stack([np.arange(30.0), np.zeros(30)]).astype(np.float32)
     n_hard = 20
     for hardest_row in (None, 7):

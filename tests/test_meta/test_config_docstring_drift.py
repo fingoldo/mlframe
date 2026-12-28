@@ -11,13 +11,11 @@ Bidirectional check:
 
 from __future__ import annotations
 
-import inspect
 import re
 
 import pytest
-from pydantic import BaseModel
 
-from mlframe.training import configs as configs_module
+from tests.test_meta._declared import config_classes
 
 # Hard whitelist for parameter-line-but-no-field cases that are intentional (e.g. ``model_config`` is a pydantic-internal that some authors document anyway). Keep
 # short — every entry is a documentation-honesty waiver.
@@ -68,40 +66,19 @@ def _parse_docstring_params(docstring: str | None) -> list[str]:
     return out
 
 
-def _config_classes() -> list[type[BaseModel]]:
-    """Returns ``out`` (after 2 setup steps)."""
-    out = []
-    for _, obj in inspect.getmembers(configs_module, inspect.isclass):
-        if not (issubclass(obj, BaseModel) and obj is not BaseModel):
-            continue
-        if obj.__module__ not in {
-            configs_module.__name__,
-            f"{configs_module.__package__}._preprocessing_configs",
-            f"{configs_module.__package__}._model_configs",
-            f"{configs_module.__package__}._training_runtime_configs",
-            f"{configs_module.__package__}._composite_target_discovery_config",
-            f"{configs_module.__package__}._reporting_configs",
-            f"{configs_module.__package__}._configs_base",
-            f"{configs_module.__package__}._feature_selection_config",
-        }:
-            continue
-        out.append(obj)
-    return out
-
-
 def test_every_docstring_parameter_is_a_real_field():
     """Names in ``Parameters ----------`` must exist in ``model_fields`` — catches stale documentation after a rename / removal."""
-    classes = _config_classes()
+    classes = config_classes()
     assert classes, "no config classes found — class discovery broken?"
 
     stale: list[str] = []
     for cls in classes:
-        params = _parse_docstring_params(cls.__doc__)
+        params = _parse_docstring_params(cls.doc)
         if not params:
             continue
         actual_fields = set(cls.model_fields.keys())
         for param in params:
-            qualified = f"{cls.__name__}.{param}"
+            qualified = f"{cls.name}.{param}"
             if qualified in _DOCSTRING_PSEUDO_PARAMS:
                 continue
             if param not in actual_fields:
@@ -120,16 +97,16 @@ def test_documented_field_count_consistency():
     """Configs that carry a Parameters section must document at least half their fields. A config that opts into documentation (has a Parameters block) but covers <50%
     of its >=4 fields is incomplete documentation that drifts further every time a field is added without a doc line. Fails on the incomplete set so the meta-test
     can actually go red."""
-    classes = _config_classes()
+    classes = config_classes()
     incomplete: list[str] = []
     for cls in classes:
-        params = _parse_docstring_params(cls.__doc__)
+        params = _parse_docstring_params(cls.doc)
         if not params:
             continue  # No Parameters section — no claim made.
         actual = set(cls.model_fields.keys())
         documented_pct = len(set(params) & actual) / max(len(actual), 1)
         if documented_pct < 0.5 and len(actual) >= 4:
-            incomplete.append(f"{cls.__name__}: {len(set(params) & actual)}/{len(actual)} fields documented ({documented_pct:.0%})")
+            incomplete.append(f"{cls.name}: {len(set(params) & actual)}/{len(actual)} fields documented ({documented_pct:.0%})")
     assert (
         not incomplete
     ), f"{len(incomplete)} config(s) have a Parameters section but document <50% of their fields -- complete the docstring:\n  " + "\n  ".join(incomplete)

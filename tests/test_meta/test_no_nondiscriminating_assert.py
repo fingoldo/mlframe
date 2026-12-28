@@ -45,18 +45,20 @@ from __future__ import annotations
 
 import ast
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import orjson
 import pytest
+from py_ci_shared._core import child_nodes, tree_memo, walk
+from py_ci_shared._core.node_index import block_children, dotted_name
 from py_ci_shared.nondiscriminating_shapes import SHAPE_HELP, shape_reasons
 
-from tests.test_meta import _memory_governor as governor
-from tests.test_meta._shared_ast_cache import walk_statements
-from tests.test_meta._one_pass import in_pass
+from tests.test_meta._module_mutable_state import walk_statements
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_nondiscriminating_assert_baseline.json"
@@ -71,53 +73,27 @@ def _refresh_requested() -> bool:
     return "--refresh-nondiscriminating-assert-baseline" in sys.argv
 
 
-# An entry keeps its function (and so its module's tree) alive, hence the charge per node rather than per pointer.
-_KEEP_BYTES_PER_NODE = 280
-_OWN_NODES: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
+def _own(func: ast.AST, children: Callable[[ast.AST], list[ast.AST]]) -> list[ast.AST]:
+    """The nodes that `children` leads to from the body of ``func``, without descending into nested function definitions (a helper's asserts are its own)."""
+    nodes: list[ast.AST] = []
+    # A function's BODY only: its decorator list would turn the declarative `@pytest.mark.xfail(...)` into an imperative-xfail finding.
+    stack = list(func.body) if isinstance(func, _FUNC_NODES) else children(func)
+    while stack:
+        node = stack.pop()
+        nodes.append(node)
+        if not isinstance(node, _FUNC_NODES):
+            stack.extend(children(node))
+    return nodes
 
 
 def _own_nodes(func: ast.AST) -> list[ast.AST]:
-    """Nodes of ``func`` without descending into nested function definitions (a helper's asserts are its own); computed once per function."""
-    hit = _OWN_NODES.get(id(func))
-    if hit is not None and hit[0] is func:
-        return hit[1]
-    nodes: list[ast.AST] = []
-    # A function's BODY only: its decorator list would turn the declarative `@pytest.mark.xfail(...)` into an imperative-xfail finding.
-    stack = list(func.body) if isinstance(func, _FUNC_NODES) else list(ast.iter_child_nodes(func))
-    while stack:
-        node = stack.pop()
-        nodes.append(node)
-        if not isinstance(node, _FUNC_NODES):
-            stack.extend(ast.iter_child_nodes(node))
-    if in_pass() or governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):  # in the pass it is cleared with its file, so not charged
-        _OWN_NODES[id(func)] = (func, nodes)
-    return nodes
-
-
-_STATEMENT_KINDS = (ast.stmt, ast.excepthandler, ast.match_case)
-_OWN_STATEMENTS: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
-governor.register(_OWN_NODES.clear)
-governor.register(_OWN_STATEMENTS.clear)
+    """Every node of ``func``'s own body; collected once per function."""
+    return tree_memo(func, "mlframe.own_nodes", lambda: _own(func, child_nodes))
 
 
 def _own_statements(func: ast.AST) -> list[ast.AST]:
-    """The statements and except handlers of ``func`` without descending into nested function definitions; computed once per function.
-
-    The checks that look for ``assert``, ``if``, ``del`` and handler nodes read these instead of every expression node of the function.
-    """
-    hit = _OWN_STATEMENTS.get(id(func))
-    if hit is not None and hit[0] is func:
-        return hit[1]
-    nodes: list[ast.AST] = []
-    stack = list(func.body) if isinstance(func, _FUNC_NODES) else [c for c in ast.iter_child_nodes(func) if isinstance(c, _STATEMENT_KINDS)]
-    while stack:
-        node = stack.pop()
-        nodes.append(node)
-        if not isinstance(node, _FUNC_NODES):
-            stack.extend(c for c in ast.iter_child_nodes(node) if isinstance(c, _STATEMENT_KINDS))
-    if in_pass() or governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):
-        _OWN_STATEMENTS[id(func)] = (func, nodes)
-    return nodes
+    """The statements, handlers and match cases of ``func``'s own body, for the checks that need no expression node; collected once per function."""
+    return tree_memo(func, "mlframe.own_statements", lambda: _own(func, block_children))
 
 
 def _has_any_check(func: ast.AST, handles: frozenset = frozenset()) -> bool:
@@ -145,13 +121,13 @@ def _swallows_assertion_error(func: ast.AST) -> bool:
         if node.type is None:
             caught = {"BaseException"}
         else:
-            caught = {n.id for n in ast.walk(node.type) if isinstance(n, ast.Name)}
+            caught = {n.id for n in walk(node.type) if isinstance(n, ast.Name)}
         if not (caught & {"AssertionError", "Exception", "BaseException"}):
             continue
-        if any(isinstance(inner, ast.Raise) for inner in ast.walk(node)):
+        if any(isinstance(inner, ast.Raise) for inner in walk(node)):
             continue
         # A handler containing its own assertion is checking the failure, not swallowing it.
-        if any(isinstance(inner, ast.Assert) for inner in ast.walk(node)):
+        if any(isinstance(inner, ast.Assert) for inner in walk(node)):
             continue
         return True
     return False
@@ -165,7 +141,7 @@ def _every_assert_is_conditional(func: ast.AST) -> bool:
     conditional: set = set()
     for node in _own_statements(func):
         if isinstance(node, ast.If):
-            conditional.update(id(inner) for inner in ast.walk(node) if isinstance(inner, ast.Assert))
+            conditional.update(id(inner) for inner in walk(node) if isinstance(inner, ast.Assert))
     return all(id(a) in conditional for a in asserts)
 
 
@@ -241,7 +217,7 @@ def _reasons(func: ast.AST, xfail_possible: bool = True, handles: frozenset = fr
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(_TESTS_DIR.rglob("test_*.py"))
+    return repo_files(_TESTS_DIR, "test_*.py")
 
 
 def _files() -> list:
@@ -254,7 +230,7 @@ def _gate_handles(tree: ast.Module) -> frozenset:
     return frozenset(
         target.id
         for stmt in tree.body
-        if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and ast.unparse(stmt.value.func) == "gates.add"
+        if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and dotted_name(stmt.value.func) == "gates.add"
         for target in stmt.targets
         if isinstance(target, ast.Name)
     )
@@ -278,8 +254,6 @@ def _offences_in_file(py) -> set[str]:
         # The later shapes get one key each, so adding a shape never re-keys the entries recorded before it.
         extra = shape_reasons(func) + (["biz-val-no-numeric"] if _biz_val_without_numeric_check(func) else [])
         out.update(f"{rel}:{func.name}:{r}" for r in extra)
-    _OWN_NODES.clear()  # they hold the function nodes, and through them this file's tree
-    _OWN_STATEMENTS.clear()
     return out
 
 
@@ -334,7 +308,7 @@ def test_declaratively_marked():
 
 def test_scanner_flags_each_nondiscriminating_shape_and_passes_a_discriminating_test():
     """Every shape the scanner names is reported for its canary function and the clean one gets no reason at all."""
-    funcs = {n.name: n for n in ast.walk(ast.parse(_CANARY_SOURCE)) if isinstance(n, ast.FunctionDef)}  # one-parse-ok: a synthetic snippet, not the corpus
+    funcs = {n.name: n for n in walk(ast.parse(_CANARY_SOURCE)) if isinstance(n, ast.FunctionDef)}  # one-parse-ok: a synthetic snippet, not the corpus
     assert len(funcs) == 8
     assert _reasons(funcs["test_no_check"]) == ["no-assert"]
     assert _reasons(funcs["test_swallows"]) == ["swallows-assertionerror"]
@@ -381,5 +355,5 @@ def test_a_call_of_a_gate_handle_counts_as_a_check():
     """A test whose body calls a ``gates.add`` handle is checking; a call of any other module name is not."""
     tree = ast.parse("_gate = gates.add(assert_x)\n_other = build()\n\ndef test_a():\n    _gate()\n\ndef test_b():\n    _other()\n")  # one-parse-ok: a synthetic snippet
     handles = _gate_handles(tree)
-    checked = {node.name: "no-assert" not in _reasons(node, False, handles) for node in tree.body if isinstance(node, ast.FunctionDef)}
-    assert checked == {"test_a": True, "test_b": False}
+    reasons_per_test = [len(_reasons(node, False, handles)) for node in tree.body if isinstance(node, ast.FunctionDef)]
+    assert reasons_per_test == [0, 1]

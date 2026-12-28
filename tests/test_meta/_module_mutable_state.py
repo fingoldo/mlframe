@@ -11,11 +11,27 @@ from __future__ import annotations
 import ast
 import weakref
 
-from py_ci_shared._core import walk
-
-from tests.test_meta._shared_ast_cache import walk_statements
+from py_ci_shared._core import nodes_of
+from py_ci_shared._core import tree_memo, walk
+from py_ci_shared._core.node_index import block_children
 
 MUTATING_METHODS = frozenset({"pop", "clear", "setdefault", "update", "popitem", "move_to_end"})
+
+
+def walk_statements(node: ast.AST) -> list[ast.AST]:
+    """``walk(node)`` restricted to statements, except handlers and match cases, in the same breadth-first order; collected once per node.
+
+    A statement can only sit in a block of another statement, so the walk never enters an expression.
+    """
+
+    def below() -> list[ast.AST]:
+        """The statements under `node`, without `node`: the memo must not hold its own key."""
+        out = block_children(node)
+        for statement in out:  # grows while it is read
+            out.extend(block_children(statement))
+        return out
+
+    return [node, *tree_memo(node, "mlframe.statements", below)]
 
 
 def is_dict_like_value(value: ast.AST) -> bool:
@@ -31,7 +47,7 @@ def is_dict_like_value(value: ast.AST) -> bool:
 
 def module_has_lock_construction(tree: ast.Module) -> bool:
     """True if the module constructs a ``Lock()``/``RLock()`` anywhere."""
-    for node in walk(tree):
+    for node in nodes_of(tree, ast.Call):
         if isinstance(node, ast.Call):
             func = node.func
             name = func.id if isinstance(func, ast.Name) else (func.attr if isinstance(func, ast.Attribute) else "")
@@ -167,7 +183,7 @@ def imported_module_dicts(
     qual = module_qualname(rel_posix)
     is_pkg = rel_posix.endswith("__init__.py")
     out: dict[str, str] = {}
-    for node in walk(tree):
+    for node in nodes_of(tree, ast.ImportFrom):
         if isinstance(node, ast.ImportFrom):
             src = _resolve_from(node, qual, is_pkg)
             names = dict_index.get(src) or set()
@@ -204,9 +220,7 @@ def build_dict_index(modules: dict[str, ast.Module]) -> dict[str, set[str]]:
 def import_facts(tree: ast.Module) -> tuple[list[str], list[tuple]]:
     """What the two index builders and ``imported_module_dicts`` read from a module, as plain values: its dict names and its ``from`` imports."""
     top = {id(node) for node in tree.body}
-    imports = [
-        (id(node) in top, node.level, node.module, [(a.name, a.asname) for a in node.names]) for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-    ]
+    imports = [(id(node) in top, node.level, node.module, [(a.name, a.asname) for a in node.names]) for node in nodes_of(tree, ast.ImportFrom)]
     return list(module_level_dicts(tree)), imports
 
 

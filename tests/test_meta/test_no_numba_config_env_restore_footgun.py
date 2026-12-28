@@ -14,7 +14,7 @@ from py_ci_shared.numba_config_env_mutation import assert_no_numba_config_env_mu
 
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 

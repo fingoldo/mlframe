@@ -85,7 +85,7 @@ def test_composite_chart_header_matches_the_native_format(tmp_path, monkeypatch)
 
     seen = {}
 
-    def _capture(**kw):
+    def _capture(*_args, **kw):
         """Record the keyword arguments of the chart call."""
         seen.update(kw)
 

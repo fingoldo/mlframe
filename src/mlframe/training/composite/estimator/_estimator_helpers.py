@@ -2,11 +2,12 @@
 module under the 1000-LOC house limit. Re-imported into ``_estimator`` so call sites are unchanged."""
 from __future__ import annotations
 
-import inspect
 import logging
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
+
+from mlframe.utils.call_signature import callable_accepts_param
 
 logger = logging.getLogger(__name__)
 
@@ -15,27 +16,6 @@ try:
     from sklearn.utils.validation import has_fit_parameter as _sk_has_fit_parameter
 except ImportError:  # pragma: no cover - sklearn always ships this
     _sk_has_fit_parameter = None
-
-
-def _callable_accepts_param(fn: Callable[..., Any], name: str) -> bool:
-    """True when ``fn`` declares a parameter ``name`` or accepts ``**kwargs``.
-
-    Used to signature-GATE optional ``sample_weight`` pass-through instead of the catch-all ``except TypeError`` retry pattern. The retry pattern is wrong because a
-    ``TypeError`` raised DEEP inside a fit that *does* accept ``sample_weight`` (a bad dtype, a shape mismatch, a downstream library bug) is mis-attributed to "no
-    sample_weight support" -> the estimator is then silently re-fit UNWEIGHTED, dropping the weighting the caller asked for with zero diagnostics. Gating on the
-    declared signature only swallows the genuine "this fit has no sample_weight parameter" case and lets every real error propagate.
-    """
-    try:
-        sig = inspect.signature(fn)
-    except (ValueError, TypeError) as _exc:
-        # Builtins / C-extensions without an introspectable signature: be permissive (assume the param is accepted) so we never silently drop weighting on an estimator we
-        # could not introspect; a real "no such param" TypeError then surfaces loudly to the caller.
-        logger.debug("_callable_accepts_param fell back to its default after %s", type(_exc).__name__)
-        return True
-    params = sig.parameters
-    if name in params:
-        return True
-    return any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
 def _estimator_fit_accepts_sample_weight(estimator: Any) -> bool:
@@ -51,7 +31,7 @@ def _estimator_fit_accepts_sample_weight(estimator: Any) -> bool:
     fit_fn = getattr(estimator, "fit", None)
     if fit_fn is None:
         return False
-    return _callable_accepts_param(fit_fn, "sample_weight")
+    return callable_accepts_param(fit_fn, "sample_weight")
 
 
 def _carry_forward_fill(arr: "np.ndarray", keep: "np.ndarray") -> "np.ndarray":

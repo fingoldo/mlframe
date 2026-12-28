@@ -11,11 +11,12 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from py_ci_shared._core import walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 import pytest
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FUZZ_DIR = REPO_ROOT / "tests" / "training" / "fuzz"
@@ -29,7 +30,7 @@ ALLOWED_FLAG_ONLY = {"test_fuzz_target_type_mapping.py": "constructs the flag-on
 def constructions_without_target_type(source: str, tree: "ast.Module | None" = None) -> list[int]:
     """Line numbers of ``SimpleFeaturesAndTargetsExtractor(...)`` calls that pass neither ``target_type=`` nor ``**kwargs``."""
     bad = []
-    for node in ast.walk(tree if tree is not None else ast.parse(source)):  # one-parse-ok: a synthetic snippet; the corpus passes its tree
+    for node in walk(tree if tree is not None else ast.parse(source)):  # one-parse-ok: a synthetic snippet; the corpus passes its tree
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -45,7 +46,7 @@ def _count_constructions(source: str, tree: "ast.Module | None" = None) -> int:
     """Number of extractor constructions in ``source``."""
     return sum(
         1
-        for node in ast.walk(tree if tree is not None else ast.parse(source))  # one-parse-ok: a synthetic snippet; the corpus passes its tree
+        for node in walk(tree if tree is not None else ast.parse(source))  # one-parse-ok: a synthetic snippet; the corpus passes its tree
         if isinstance(node, ast.Call) and (getattr(node.func, "id", None) == EXTRACTOR or getattr(node.func, "attr", None) == EXTRACTOR)
     )
 

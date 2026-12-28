@@ -26,14 +26,14 @@ def test_weighted_fit_does_not_call_the_unweighted_cuda_kernel(monkeypatch):
         calls.append(1)
         return None, None
 
-    def cpu_permutation(model, X, y, return_std=True, sample_weight=None):
+    def cpu_permutation(model, X, y, return_std=True, sample_weight=None, **_kwargs):
         """Record that the weighted CPU fallback received the weights."""
         calls.append(("cpu", sample_weight is not None))
         return np.zeros(X.shape[1]), np.zeros(X.shape[1])
 
     monkeypatch.setattr(fi, "_cuda_batched_permutation_importance", cuda_kernel)
     monkeypatch.setattr(fi, "_permutation_feature_importances", cpu_permutation)
-    monkeypatch.setattr(fi, "_captum_integrated_gradients_importance", lambda net, X: None)
+    monkeypatch.setattr(fi, "_captum_integrated_gradients_importance", lambda net, X, **_kwargs: None)
     X = np.random.default_rng(0).standard_normal((30, 60))
     y = np.zeros(30)
     w = np.ones(30)

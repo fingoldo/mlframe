@@ -53,10 +53,10 @@ def test_the_precheck_flag_skips_the_repeat_scan_but_not_the_candidate_scan(case
     scanned: list = []
     real_check = _fe_batched_mi._assert_codes_in_range
 
-    def recording_check(codes, nbins, what):
+    def recording_check(codes, nbins, what, **_kwargs):
         """Record which named input each range check looked at."""
         scanned.append(what)
-        return real_check(codes, nbins, what)
+        return real_check(codes, nbins, what, **_kwargs)
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(_fe_batched_mi, "_assert_codes_in_range", recording_check)

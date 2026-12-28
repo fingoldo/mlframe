@@ -21,10 +21,14 @@ from pathlib import Path
 import pytest
 
 from py_ci_shared._core.perfile import checked_per_file, run_check
+from py_ci_shared.effect_assertion_parity import assert_repo_effects_are_asserted
+from py_ci_shared.repo_hygiene import assert_repo_hygiene
 
+from tests.test_meta._declared import config_class
 from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
@@ -123,11 +127,11 @@ def test_dev_requirements_git_dependencies_are_pinned_or_first_party():
     assert_all_git_dependencies_pinned(REPO_ROOT / "requirements-dev.txt")
 
 
-def _scan_from_imports():
-    """Call the shared gate; registered for the shared pass."""
+def _from_imports_check():
+    """The per-file form of :func:`_scan_from_imports`."""
     from py_ci_shared.unresolved_imports import assert_all_from_imports_resolve
 
-    assert_all_from_imports_resolve(
+    return assert_all_from_imports_resolve.per_file(
         # scripts/ is scanned too (the former top-level profiling/ and benchmarks/ now live under src/**/_benchmarks and are inside src). They sit outside `testpaths`, so
         # nothing collects them and CI stays green while they rot: a package reorganisation left 9 dead module paths across 23 import sites there, and every one of those
         # reproducibility benchmarks was silently unrunnable -- anyone returning to re-measure a perf claim got a ModuleNotFoundError, not a number.
@@ -136,6 +140,12 @@ def _scan_from_imports():
         resolvable_prefixes=("mlframe",),
         allowlist=(),
     )
+
+
+@checked_per_file(_from_imports_check)
+def _scan_from_imports():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_from_imports_check())
 
 
 _from_imports = gates.add(_scan_from_imports)
@@ -218,15 +228,16 @@ def test_no_hash_is_fed_by_an_array_copy():
     """
     _hash_of_copy()
 
+_repo_hygiene = gates.add(assert_repo_hygiene, REPO_ROOT, workflows_dir=WORKFLOWS_DIR)
+
+
 def test_repo_hygiene():
     """No tracked generated files, and no numeric CI gate that passes when its own input broke.
 
     This one paid for itself immediately: `codecov-full.yml` compared `$count` numerically without proving it non-empty, so a failed `gh api` query printed
     "Skipping run N (0 artifacts)" -- reporting a BROKEN QUERY as a confirmed absence and walking past a run that may have had the data.
     """
-    from py_ci_shared.repo_hygiene import assert_repo_hygiene
-
-    assert_repo_hygiene(REPO_ROOT, workflows_dir=WORKFLOWS_DIR)
+    _repo_hygiene()
 
 
 def test_workflow_paths_exist():
@@ -316,8 +327,8 @@ def _inert_patches_check():
     """The per-file form of :func:`_scan_inert_patches`."""
     from py_ci_shared import inert_patch_targets
 
-    index = inert_patch_targets.module_index([REPO_ROOT / "src"], package_root=REPO_ROOT / "src")
-    return inert_patch_targets.scan.per_file(sorted((REPO_ROOT / "tests").rglob("test_*.py")), index)
+    tests = repo_files(REPO_ROOT / "tests", "test_*.py")
+    return inert_patch_targets.scan_tree.per_file(tests, [REPO_ROOT / "src"], package_root=REPO_ROOT / "src")
 
 
 @checked_per_file(_inert_patches_check)
@@ -348,17 +359,7 @@ def test_no_inert_patch_targets():
     )
 
 
-def _scan_database_effects() -> int:
-    """Call the shared gate; registered for the shared pass."""
-    from py_ci_shared.effect_assertion_parity import assert_effects_are_asserted, build_import_map
-
-    import_map = build_import_map(REPO_ROOT)
-    if len(import_map) > 1000:  # a smaller map fails the test, so the effects are not judged on it
-        assert_effects_are_asserted(REPO_ROOT, import_map, ())
-    return len(import_map)
-
-
-_database_effects = gates.add(_scan_database_effects)
+_database_effects = gates.add(assert_repo_effects_are_asserted, REPO_ROOT, min_modules=1001)
 
 
 def test_every_database_effect_is_asserted_by_an_importing_test():
@@ -377,7 +378,7 @@ def test_every_database_effect_is_asserted_by_an_importing_test():
 
 def _src_files() -> list[Path]:
     """Production modules, minus frozen bench copies (kept in the shape they were measured with)."""
-    return sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts and "_cpx36_baseline" not in p.parts)
+    return sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts and "_cpx36_baseline" not in p.parts)
 
 
 # `path::function` -> why the reported timer does not time GPU work. Both are loops the checker reads too widely.
@@ -391,7 +392,7 @@ _GPU_TIMING_NOT_GPU_WORK: dict[str, str] = {
 
 def _gpu_timing_files() -> list[Path]:
     """Library and test modules, the corpus of the GPU timing gate."""
-    return sorted(p for d in ("src", "tests") for p in (REPO_ROOT / d).rglob("*.py"))
+    return sorted(p for d in ("src", "tests") for p in repo_files(REPO_ROOT / d))
 
 
 def _gpu_timings_check():
@@ -471,11 +472,17 @@ def test_no_naive_utcnow():
 _OPTIONAL_TRUTHINESS_ACCEPTED: tuple = ()  # every site now says `is not None` (or `> 0` where 0 is not a usable value)
 
 
-def _scan_optional_truthiness():
-    """Call the shared gate; registered for the shared pass."""
+def _optional_truthiness_check():
+    """The per-file form of :func:`_scan_optional_truthiness`."""
     from py_ci_shared.optional_truthiness import assert_optionals_test_for_none
 
-    assert_optionals_test_for_none(files=_src_files(), repo_root=REPO_ROOT, baseline=_OPTIONAL_TRUTHINESS_ACCEPTED, min_subjects=100)
+    return assert_optionals_test_for_none.per_file(files=_src_files(), repo_root=REPO_ROOT, baseline=_OPTIONAL_TRUTHINESS_ACCEPTED, min_subjects=100)
+
+
+@checked_per_file(_optional_truthiness_check)
+def _scan_optional_truthiness():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_optional_truthiness_check())
 
 
 _optional_truthiness = gates.add(_scan_optional_truthiness)
@@ -496,7 +503,7 @@ _VACUOUS_LOOP_BASELINE = Path(__file__).resolve().parent / "_vacuous_loop_baseli
 
 def _test_files() -> list[Path]:
     """Return every test_*.py file under tests/, sorted."""
-    return sorted((REPO_ROOT / "tests").rglob("test_*.py"))
+    return repo_files(REPO_ROOT / "tests", "test_*.py")
 
 
 def _floorless_loops_check():
@@ -543,7 +550,7 @@ _FAIL_OPEN_SCOPE = ("src/mlframe/training/composite", "src/mlframe/feature_selec
 
 def _fail_open_files() -> list[Path]:
     """Every module under the gate/transform packages, benchmark folders excluded."""
-    return sorted(p for d in _FAIL_OPEN_SCOPE for p in (REPO_ROOT / d).rglob("*.py") if "_benchmarks" not in p.parts)
+    return sorted(p for d in _FAIL_OPEN_SCOPE for p in repo_files(REPO_ROOT / d) if "_benchmarks" not in p.parts)
 
 
 def _fail_open_check():
@@ -575,15 +582,21 @@ def test_no_new_fail_open_handlers():
 
 
 # Library code is where a silent fallback changes a result; the benchmark folders and test helpers are not judged by it.
-_CONCURRENCY_SCAN_FILES_SRC = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-_CONCURRENCY_SCAN_FILES = _CONCURRENCY_SCAN_FILES_SRC + sorted((REPO_ROOT / "tests").rglob("*.py"))
+def _library_scan_files():
+    """The library modules outside the benchmark folders, listed when a check asks for them."""
+    return sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts)
+
+
+def _concurrency_scan_files():
+    """The library modules and the tests."""
+    return _library_scan_files() + repo_files(REPO_ROOT / "tests")
 
 
 def _library_fail_open_check():
     """The per-file form of :func:`_scan_library_fail_open`."""
     from py_ci_shared.fail_open_handlers import find_fail_open_handlers
 
-    return find_fail_open_handlers.per_file(_CONCURRENCY_SCAN_FILES_SRC, REPO_ROOT)
+    return find_fail_open_handlers.per_file(_library_scan_files(), REPO_ROOT)
 
 
 @checked_per_file(_library_fail_open_check)
@@ -601,7 +614,7 @@ def test_no_silent_default_return_in_library():
     Same rule family as the fail-open gate, scoped to the library: the handler must log the exception type, at WARNING where the
     default changes a visible result and at DEBUG for an expected fallback.
     """
-    assert len(_CONCURRENCY_SCAN_FILES_SRC) > 1000, "the library scan lost most of its files"
+    assert len(_library_scan_files()) > 1000, "the library scan lost most of its files"
     found = [h for h in _library_fail_open() if h.rule == "silent_default_return"]
     assert not found, f"{len(found)} silent default returns: " + "; ".join(h.scope + f" line {h.lineno}" for h in found)
 
@@ -610,7 +623,7 @@ def _lock_across_io_check():
     """The per-file form of :func:`_scan_lock_across_io`."""
     from py_ci_shared.lock_held_across_io import assert_no_lock_held_across_io
 
-    return assert_no_lock_held_across_io.per_file(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    return assert_no_lock_held_across_io.per_file(_concurrency_scan_files(), min_files=1000)
 
 
 @checked_per_file(_lock_across_io_check)
@@ -770,7 +783,7 @@ def _check_then_act_check():
     """The per-file form of :func:`_scan_check_then_act`."""
     from py_ci_shared.check_then_act_outside_lock import find_check_then_act_outside_lock
 
-    return find_check_then_act_outside_lock.per_file(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    return find_check_then_act_outside_lock.per_file(_concurrency_scan_files(), min_files=1000)
 
 
 @checked_per_file(_check_then_act_check)
@@ -812,7 +825,7 @@ def _mutable_placeholders_check():
     """The per-file form of :func:`_scan_mutable_placeholders`."""
     from py_ci_shared.shared_mutable_placeholder import assert_no_shared_mutable_placeholders
 
-    return assert_no_shared_mutable_placeholders.per_file(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    return assert_no_shared_mutable_placeholders.per_file(_concurrency_scan_files(), min_files=1000)
 
 
 @checked_per_file(_mutable_placeholders_check)
@@ -833,7 +846,7 @@ def _sql_probes_check():
     """The per-file form of :func:`_scan_sql_probes`."""
     from py_ci_shared.no_source_text_tests import assert_no_source_text_tests
 
-    return assert_no_source_text_tests.per_file(sorted((REPO_ROOT / "tests").rglob("*.py")), min_files=3000)
+    return assert_no_source_text_tests.per_file(repo_files(REPO_ROOT / "tests"), min_files=3000)
 
 
 @checked_per_file(_sql_probes_check)
@@ -861,12 +874,18 @@ _REGISTRY_REPLAY_WRITERS = {
 }
 
 
-def _scan_registry_replay():
-    """Call the shared gate; registered for the shared pass."""
+def _registry_replay_check():
+    """The per-file form of :func:`_scan_registry_replay`."""
     from py_ci_shared.runtime_registry_mutation import assert_writes_have_replay
 
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_writes_have_replay(files=files, repo_root=REPO_ROOT, replay_writers=_REGISTRY_REPLAY_WRITERS, min_files=1000)
+    files = sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts)
+    return assert_writes_have_replay.per_file(files=files, repo_root=REPO_ROOT, replay_writers=_REGISTRY_REPLAY_WRITERS, min_files=1000)
+
+
+@checked_per_file(_registry_replay_check)
+def _scan_registry_replay():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_registry_replay_check())
 
 
 _registry_replay = gates.add(_scan_registry_replay)
@@ -884,7 +903,7 @@ def _discarded_copy_check():
     """The per-file form of :func:`_scan_discarded_copy`."""
     from py_ci_shared.discarded_model_copy import assert_no_discarded_model_copy
 
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
+    files = sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts)
     return assert_no_discarded_model_copy.per_file(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
 
 
@@ -924,7 +943,7 @@ def _unread_init_check():
     """The per-file form of :func:`_scan_unread_init`."""
     from py_ci_shared.unread_init_params import assert_no_unread_init_params
 
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
+    files = sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts)
     return assert_no_unread_init_params.per_file(files=files, repo_root=REPO_ROOT, allowlist=_UNREAD_INIT_PARAMS_ALLOWED, min_files=1000)
 
 
@@ -956,7 +975,7 @@ def _env_flags_check():
     from py_ci_shared.env_flag_parsing import assert_env_flags_use_one_parser
 
     scope = [REPO_ROOT / "src" / "mlframe" / "training" / part for part in ("composite", "core", "reporting")]
-    files = sorted(p for root in scope for p in root.rglob("*.py") if "_benchmarks" not in p.parts)
+    files = [path for root in scope for path in repo_files(root) if "_benchmarks" not in path.parts]
     return assert_env_flags_use_one_parser.per_file(files=files, repo_root=REPO_ROOT / "src", prefixes=("MLFRAME_",), allowed=_ENV_FLAG_ALLOWED, min_files=200)
 
 
@@ -986,14 +1005,12 @@ def _getattr_defaults_check():
     """The per-file form of :func:`_scan_getattr_defaults`."""
     from py_ci_shared.config_getattr_default_parity import assert_getattr_defaults_match_schema
 
-    from mlframe.training.configs import CompositeTargetDiscoveryConfig
-
     composite = REPO_ROOT / "src" / "mlframe" / "training" / "composite"
     core = REPO_ROOT / "src" / "mlframe" / "training" / "core"
-    files = sorted(p for p in composite.rglob("*.py") if "_benchmarks" not in p.parts)
-    files += sorted(p for p in core.rglob("*.py") if "composite" in p.name or "composite" in str(p.parent))
+    files = sorted(p for p in repo_files(composite) if "_benchmarks" not in p.parts)
+    files += sorted(p for p in repo_files(core) if "composite" in p.name or "composite" in str(p.parent))
     return assert_getattr_defaults_match_schema.per_file(
-        files=files, repo_root=REPO_ROOT / "src", schema_classes=[CompositeTargetDiscoveryConfig], allowed={},
+        files=files, repo_root=REPO_ROOT / "src", schema_classes=[config_class("CompositeTargetDiscoveryConfig")], allowed={},
         min_files=150, receiver_names=_DISCOVERY_CONFIG_RECEIVERS, receiver_suffixes=("_discovery_config",),
     )
 
@@ -1020,7 +1037,7 @@ def _survivorship_check():
     """The per-file form of :func:`_scan_survivorship`."""
     from py_ci_shared.survivorship_scoring import assert_no_survivorship_scoring
 
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
+    files = sorted(p for p in repo_files(REPO_ROOT / "src") if "_benchmarks" not in p.parts)
     return assert_no_survivorship_scoring.per_file(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
 
 
@@ -1051,7 +1068,7 @@ def _conceded_pins_check():
     """The per-file form of :func:`_scan_conceded_pins`."""
     from py_ci_shared.conceded_defect_pins import find_conceded_defect_pins
 
-    files = sorted((REPO_ROOT / "tests" / "training" / "composite").rglob("test_*.py"))
+    files = repo_files(REPO_ROOT / "tests" / "training" / "composite", "test_*.py")
     return find_conceded_defect_pins.per_file(files, REPO_ROOT)
 
 
@@ -1261,20 +1278,6 @@ def test_docs_use_only_declared_markers():
     assert_no_inventory_drift(find_undeclared_markers([*_user_docs(), REPO_ROOT / "CLAUDE.md"], PYPROJECT), "pytest markers named in the docs")
 
 
-def test_package_doctests_pass():
-    """The examples in docstrings run and print what they say.
-
-    Nothing ran them before: the first run failed 26 of 80, every one a documentation error (undefined names,
-    stale API, missing expected output, a `>>>` where `...` belonged). Modules under `_benchmarks` are skipped:
-    they are scripts that execute on import. The floor keeps deleting examples from turning this green.
-    """
-    import doctest
-
-    from py_ci_shared.package_doctests import assert_package_doctests_pass
-
-    assert_package_doctests_pass("mlframe", skip_parts=("_benchmarks",), min_examples=100, optionflags=doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE)
-
-
 # Rounds whose findings carry a `**Disposition:** VERDICT. text` line. The older rounds record status only in their
 # tracker table, which this check does not read; listing the rounds keeps a format change from passing vacuously.
 _DISPOSITION_ROUNDS = ("audits/ci_review_2026-09-08", "audits/full_audit_2026-09-01")
@@ -1297,12 +1300,18 @@ _DISPOSITION_TEST_NAMES_KNOWN = (
 )
 
 
-def _scan_audit_test_names():
-    """Call the shared gate; registered for the shared pass."""
+def _audit_test_names_check():
+    """The per-file form of :func:`_scan_audit_test_names`."""
     from py_ci_shared.disposition_test_references import assert_disposition_tests_exist
 
     files = sorted((REPO_ROOT / "audits").rglob("*.md"))
-    assert_disposition_tests_exist(files, REPO_ROOT, known=_DISPOSITION_TEST_NAMES_KNOWN, min_files=100)
+    return assert_disposition_tests_exist.per_file(files, REPO_ROOT, known=_DISPOSITION_TEST_NAMES_KNOWN, min_files=100)
+
+
+@checked_per_file(_audit_test_names_check)
+def _scan_audit_test_names():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_audit_test_names_check())
 
 
 _audit_test_names = gates.add(_scan_audit_test_names)
@@ -1443,6 +1452,8 @@ _TRACKER_STATUSES = (
 _TRACKERS = sorted((REPO_ROOT / "audits").glob("*/_TRACKER.md"))
 # The eleven rounds that exist today; the floor stops a moved or renamed audits/ tree from parametrising to nothing.
 _MIN_TRACKERS = 11
+# A tracker holds five rows or more, or the count is given here: the floor is what notices that the format moved.
+_FEWER_ROWS = {"2026-12-27": 3}
 
 
 def test_audit_trackers_exist():
@@ -1460,7 +1471,7 @@ def test_audit_tracker_statuses_are_countable(tracker):
     """
     from py_ci_shared.audit_round_format import assert_tracker_statuses_countable
 
-    assert_tracker_statuses_countable(tracker, statuses=_TRACKER_STATUSES, min_rows=5)
+    assert_tracker_statuses_countable(tracker, statuses=_TRACKER_STATUSES, min_rows=_FEWER_ROWS.get(tracker.parent.name, 5))
 
 
 # Trackers carrying a `| File | Findings | <STATUS> ... |` summary over `### `<file>`` sections of rows. The older

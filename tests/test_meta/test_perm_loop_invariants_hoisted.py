@@ -22,10 +22,12 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared._core import child_nodes, walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 BASELINE = Path(__file__).with_name("_perm_loop_invariants_baseline.json")
@@ -43,13 +45,13 @@ _RANDOM_RE = re.compile(r"rng|random|shuffle|permutation|seed|sample|choice|rand
 
 def _names(node: ast.AST, ctx: type) -> "set[str]":
     """Names under ``node`` with the given ``ast.Load`` / ``ast.Store`` context."""
-    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ctx)}
+    return {n.id for n in walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ctx)}
 
 
 def _stored(node: ast.AST) -> "set[str]":
     """Names (re)bound under ``node``, including the base array of ``a[i] = ...`` / ``a.x = ...`` and ``a += ...`` writes."""
     out = _names(node, ast.Store)
-    for n in ast.walk(node):
+    for n in walk(node):
         if isinstance(n, (ast.Subscript, ast.Attribute)) and isinstance(n.ctx, ast.Store):
             base = n.value
             while isinstance(base, (ast.Subscript, ast.Attribute)):
@@ -67,7 +69,7 @@ def _is_heavy(value: ast.AST) -> bool:
     """
     if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr in _ALLOCATORS:
         return False
-    for n in ast.walk(value):
+    for n in walk(value):
         if isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             return True
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
@@ -86,7 +88,7 @@ def _bound_is_perm(loop: ast.For) -> bool:
     it = loop.iter
     if not (isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "range"):
         return False
-    return any(_PERM_BOUND_RE.match(name) for arg in it.args for name in _names(arg, ast.Load) | {a.attr for a in ast.walk(arg) if isinstance(a, ast.Attribute)})
+    return any(_PERM_BOUND_RE.match(name) for arg in it.args for name in _names(arg, ast.Load) | {a.attr for a in walk(arg) if isinstance(a, ast.Attribute)})
 
 
 def _invariant_statements(loop: ast.For) -> "list[int]":
@@ -95,8 +97,8 @@ def _invariant_statements(loop: ast.For) -> "list[int]":
     stores_by_stmt = [_stored(s) for s in body]
     tainted = _names(loop.target, ast.Store)
     mutated_in_place = {
-        n.value.id for s in body for n in ast.walk(s) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Name)
-    } | {n.target.id for s in body for n in ast.walk(s) if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name)}
+        n.value.id for s in body for n in walk(s) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Name)
+    } | {n.target.id for s in body for n in walk(s) if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name)}
     hits: list[int] = []
     for i, stmt in enumerate(body):
         if not isinstance(stmt, ast.Assign):
@@ -129,7 +131,7 @@ def perm_loop_invariants(source: str, tree: "ast.Module | None" = None) -> "list
 
     def visit(node: ast.AST, func: str) -> None:
         """Walk ``node`` carrying the name of the enclosing function."""
-        for child in ast.iter_child_nodes(node):
+        for child in child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 visit(child, child.name if func == "<module>" else f"{func}.{child.name}")
                 continue
@@ -143,7 +145,7 @@ def perm_loop_invariants(source: str, tree: "ast.Module | None" = None) -> "list
 
 def _source_files() -> "list[Path]":
     """The package modules outside ``_benchmarks``."""
-    files = sorted(SRC_ROOT.rglob("*.py"))
+    files = repo_files(SRC_ROOT)
     assert_scanned_enough(len(files), str(SRC_ROOT))
     return [path for path in files if "_benchmarks" not in path.parts]
 

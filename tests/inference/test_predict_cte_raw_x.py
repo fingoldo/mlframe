@@ -108,7 +108,7 @@ def test_predict_from_models_matches_oracle():
     np.testing.assert_allclose(np.asarray(next(iter(result["predictions"].values()))), oracle, rtol=1e-9, atol=1e-9)
 
 
-def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False):
+def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False, **_kwargs):
     """Single-threaded zstd write bypassing the Windows ``flush of closed file`` quirk (test-only)."""
     import dill  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
     import zstandard as zstd

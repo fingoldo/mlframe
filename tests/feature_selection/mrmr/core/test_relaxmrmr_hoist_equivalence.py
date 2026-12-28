@@ -86,7 +86,7 @@ def test_evaluate_candidates_inner_hoists_materialize_var_once_per_round():
 
     received: list = []
 
-    def _stub_evaluate_candidate(**kw):
+    def _stub_evaluate_candidate(*_args, **kw):
         """Stub evaluate candidate."""
         received.append((kw.get("_relax_y_col"), kw.get("_relax_sel_cols")))
         return 0.0, set()

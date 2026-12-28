@@ -1,4 +1,4 @@
-"""Meta-test — the public surface of ``mlframe.training`` (the re-exported names plus their callable signatures) is captured in a
+"""The public surface of ``mlframe.training`` (the re-exported names plus their callable signatures) is captured in a
 JSON snapshot.  Renames / removals fail the test until the snapshot is
 explicitly refreshed.  Additions are silent (the API can grow without
 breaking downstream code).
@@ -13,9 +13,9 @@ Why a snapshot test:
 
 How to refresh after an intentional rename:
 
-  python -m pytest tests/test_meta/test_api_stability.py --refresh-api-snapshot
+  python -m pytest tests/training/test_api_stability.py --refresh-api-snapshot
 
-  Then commit the resulting ``tests/test_meta/_api_snapshot.json``.
+  Then commit the resulting ``tests/training/_api_snapshot.json``.
 
 The snapshot captures:
 
@@ -211,7 +211,7 @@ def test_public_api_matches_snapshot():
         pytest.fail(
             f"{len(diffs)} public-API change(s) detected against snapshot at "
             f"{_SNAPSHOT_PATH.name}. If intentional, refresh with "
-            f"``pytest tests/test_meta/test_api_stability.py "
+            f"``pytest tests/training/test_api_stability.py "
             f"--refresh-api-snapshot`` and commit the new snapshot:\n  "
             + "\n  ".join(diffs[:20])
             + (f"\n  ... and {len(diffs) - 20} more" if len(diffs) > 20 else "")

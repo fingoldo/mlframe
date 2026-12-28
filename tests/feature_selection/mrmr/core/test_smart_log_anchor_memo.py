@@ -22,7 +22,7 @@ def _spy_apply(monkeypatch):
     """Replace ``apply_recipe`` with a counting ``a - 3`` replay and return the counter."""
     calls = {"n": 0}
 
-    def _apply(recipe, X):
+    def _apply(recipe, X, **_kwargs):
         """Count the replay and return the parent's continuous values."""
         calls["n"] += 1
         return X["a"].to_numpy() - 3.0

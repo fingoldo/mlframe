@@ -18,11 +18,7 @@ from typing import Any
 
 import pytest
 
-from py_ci_shared._core.perfile import checked_per_file, run_check
-
-from tests.test_meta._gates_pass import gates
-
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)
 
 
 # name -> (module path, factory attribute name, dtypes to compile)
@@ -1179,50 +1175,22 @@ def _src_root():
     """The package source directory the factory scan reads."""
     from pathlib import Path
 
-    return Path(__file__).resolve().parents[2] / "src" / "mlframe"
-
-
-def _factories_registered_check():
-    """The per-file form of :func:`_scan_factories_registered`."""
-    from py_ci_shared.cuda_kernel_factories import assert_cuda_kernel_factories
-
-    return assert_cuda_kernel_factories.per_file(_src_root(), registered=_registered(), min_files=500)
-
-
-@checked_per_file(_factories_registered_check)
-def _scan_factories_registered():
-    """Call the shared gate; registered for the shared pass."""
-    run_check(_factories_registered_check())
-
-
-_factories_registered = gates.add(_scan_factories_registered)
+    return Path(__file__).resolve().parents[3] / "src" / "mlframe"
 
 
 def test_every_kernel_factory_in_the_package_is_registered():
     """A ``kernel(cp, real)``-style factory that is not in ``_REGISTRY`` is a kernel whose spills nobody checks on a device: register it (or rename it if it is not a kernel factory). The scan is py-ci-shared's ``cuda_kernel_factories`` gate."""
-    _factories_registered()
+    from py_ci_shared.cuda_kernel_factories import assert_cuda_kernel_factories
 
-
-def _all_factories_check():
-    """The per-file form of :func:`_scan_all_factories`."""
-    from py_ci_shared.cuda_kernel_factories import find_cuda_kernel_factories
-
-    return find_cuda_kernel_factories.per_file(_src_root(), registered=(), min_files=500)
-
-
-@checked_per_file(_all_factories_check)
-def _scan_all_factories():
-    """Call the shared gate; registered for the shared pass."""
-    return run_check(_all_factories_check())
-
-
-_all_factories = gates.add(_scan_all_factories)
+    assert_cuda_kernel_factories(_src_root(), registered=_registered(), min_files=500)
 
 
 def test_the_factory_scan_sees_the_known_factories():
     """The scan finds at least the factories registered today (a changed convention would make the completeness test vacuous)."""
+    from py_ci_shared.cuda_kernel_factories import find_cuda_kernel_factories
+
     seen = set()
-    for finding in _all_factories():
+    for finding in find_cuda_kernel_factories(_src_root(), registered=(), min_files=500):
         module = ".".join(("mlframe", *finding.path.replace("\\", "/")[:-3].split("/")))
         name = finding.message.split("kernel factory ")[1].split("(")[0]
         seen.add((module, name))

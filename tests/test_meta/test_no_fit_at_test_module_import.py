@@ -14,7 +14,7 @@ from py_ci_shared.fit_at_test_module_import import DEFAULT_HEAVY_CALLS, assert_n
 
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _TESTS_ROOT = Path(__file__).resolve().parents[1]
 

@@ -11,13 +11,12 @@ from __future__ import annotations
 
 import os
 import subprocess  # nosec B404 - reads this repo's own refs, fixed argv
-import warnings
 from pathlib import Path
 
 import pytest
 
 from tests.test_meta._scan_guard import assert_scanned_enough
-from py_ci_shared.caller_frame_mutation import assert_caller_frame_mutation
+from py_ci_shared.caller_frame_mutation import find_caller_frame_mutation
 from py_ci_shared.checkout_resolution import assert_modules_resolve_to_checkout
 from py_ci_shared.ci_pin_version_skew import assert_installed_matches_ci_pin
 from py_ci_shared.cli_flag_spelling import assert_cli_flag_spelling
@@ -51,8 +50,9 @@ from py_ci_shared.wallclock_test_waits import assert_no_new_wallclock_test_waits
 from py_ci_shared._core.perfile import checked_per_file, run_check
 
 from tests.test_meta._gates_pass import gates
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src" / "mlframe"
@@ -184,11 +184,12 @@ def test_cli_flags_use_one_spelling():
     _cli_flags()
 
 
-def test_caller_frame_mutation_scan_runs_and_only_warns():
-    """Advisory: a function that mutates a DataFrame parameter in place warns, it never fails the suite."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        assert_caller_frame_mutation(SRC, advisory=True, min_files=MIN_SRC_FILES)
+_frame_mutations = gates.add(find_caller_frame_mutation, SRC, min_files=MIN_SRC_FILES)
+
+
+def test_caller_frame_mutation_scan_runs():
+    """Advisory: the scan reads the tree, and what it finds (a function that mutates a DataFrame parameter in place) does not fail the suite."""
+    assert all(found.path for found in _frame_mutations())
 
 
 _tmp_paths = gates.add(assert_predictable_tmp_path, SRC, min_files=MIN_SRC_FILES)
@@ -201,7 +202,7 @@ def test_predictable_tmp_paths_carry_a_per_user_component():
 
 def _order_filter_files() -> list[Path]:
     """The modules the order-losing filter gate reads."""
-    return sorted(SRC.rglob("*.py"))
+    return repo_files(SRC)
 
 
 def _order_filters_check():
@@ -238,9 +239,12 @@ def test_comments_name_files_that_exist():
     _comment_paths()
 
 
+_skip_as_pass = gates.add(assert_no_new_skip_as_pass, REPO_ROOT)
+
+
 def test_skip_as_pass_scripts_do_not_report_success():
     """A script that prints SKIPPED and exits 0 reports a pass nobody earned."""
-    assert_no_new_skip_as_pass(REPO_ROOT)
+    _skip_as_pass()
 
 
 _git_spawns = gates.add(assert_no_new_unscrubbed_git_spawns, REPO_ROOT)

@@ -20,7 +20,7 @@ def test_gpu_treeshap_failure_falls_back_to_numba_with_a_warning(monkeypatch, ca
     monkeypatch.setattr(ts, "extract_ensemble", lambda est: object())
     monkeypatch.setattr(ts, "treeshap_phi_base_numba", lambda ens, X: ("numba-phi", 0.5))
 
-    def boom(ens, X):
+    def boom(ens, X, **_kwargs):
         """Simulate a device failure."""
         raise RuntimeError("device lost")
 

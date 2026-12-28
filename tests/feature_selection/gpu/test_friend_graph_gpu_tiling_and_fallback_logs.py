@@ -22,7 +22,7 @@ def test_pairs_per_tile_counts_all_live_buffers():
 def _gpu_ready(monkeypatch):
     """Pretend a GPU is usable so dispatch reaches the backend call."""
     monkeypatch.setattr(_gpu_policy, "gpu_globally_disabled", lambda: False)
-    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda b: True)
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda b, **_kwargs: True)
     monkeypatch.setattr(fgg, "_CUPY_AVAIL", True)
     monkeypatch.setattr(fgg, "_CUDA_AVAIL", True)
 
@@ -58,7 +58,7 @@ def test_chosen_backend_failure_logs_warning(_gpu_ready, monkeypatch, caplog, ch
 
 def test_vram_cushion_decline_logs_warning(_gpu_ready, monkeypatch, caplog):
     """Declining the GPU for lack of free VRAM is logged."""
-    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda b: False)
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda b, **_kwargs: False)
     with caplog.at_level(logging.WARNING, logger=fgg.logger.name):
         assert fgg.dispatch_friend_graph_stats(*_args()) is None
     assert any("lack of free VRAM" in r.getMessage() for r in caplog.records)

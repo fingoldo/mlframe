@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._repo_files import repo_files
 
 _REPO = Path(__file__).resolve().parents[2]
 _AUDIT = _REPO / "audits" / "2026-11-20"
@@ -16,7 +17,7 @@ _CITED = re.compile(r"(?<![\w/])(test_\w+\.py)(?!\w)")
 
 def test_bare_test_file_names_in_the_2026_11_20_audit_exist():
     """A tracker or disposition row naming ``test_x.py`` must have that file under tests/ (catches the 35-F38 class of error)."""
-    names = {p.name for p in (_REPO / "tests").rglob("test_*.py")}
+    names = {p.name for p in repo_files(_REPO / "tests", "test_*.py")}
     assert_scanned_enough(len(names), "tests")
     missing = []
     for doc in (_AUDIT / "TRACKER.md", _AUDIT / "DISPOSITIONS.md"):

@@ -25,7 +25,7 @@ class TestTheScopeSwitch:
 
         import mlframe.feature_selection.filters as filters
 
-        monkeypatch.setattr(filters, "prewarm_fs_numba_cache", lambda: called.append(True))
+        monkeypatch.setattr(filters, "prewarm_fs_numba_cache", lambda **_kwargs: called.append(True))
         prewarm_numba_cache(include_feature_selection=False)
         assert called == []
 
@@ -35,7 +35,7 @@ class TestTheScopeSwitch:
 
         import mlframe.feature_selection.filters as filters
 
-        monkeypatch.setattr(filters, "prewarm_fs_numba_cache", lambda: called.append(True))
+        monkeypatch.setattr(filters, "prewarm_fs_numba_cache", lambda **_kwargs: called.append(True))
         prewarm_numba_cache(include_feature_selection=True)
         assert called == [True]
 
@@ -46,7 +46,7 @@ class TestTheScopeSwitch:
 
         import mlframe.feature_selection.filters as filters
 
-        monkeypatch.setattr(filters, "prewarm_fs_numba_cache", lambda: called.append(True))
+        monkeypatch.setattr(filters, "prewarm_fs_numba_cache", lambda **_kwargs: called.append(True))
         prewarm_numba_cache()
         assert called == [True]
 

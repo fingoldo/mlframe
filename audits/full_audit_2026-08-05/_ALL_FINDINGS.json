@@ -3601,7 +3601,7 @@
       "cluster": "x_test_suite_architecture",
       "id": "X_TEST_SUITE_ARCHITECTURE-7",
       "severity": "P3",
-      "file": "tests/test_meta/test_x_test_suite_architecture_fixes.py",
+      "file": "tests/system/test_x_test_suite_architecture_fixes.py",
       "line": "1-152",
       "category": "source-text-proxy-antipattern",
       "summary": "The regression file proving the prior cycle's own fixes stuck is itself built on inspect.getsource() string-pattern assertions, the exact antipattern feedback_behavioral_tests and this repo's own meta-linter prohibit for every other test file; it is grandfathered into the linter's whitelist as documented debt rather than converted.",

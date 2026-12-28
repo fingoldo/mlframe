@@ -204,7 +204,7 @@ def _composite_rmse_for_base(
         model.fit(x_fit[fit_ok], t_fit[fit_ok])
         t_hat = np.asarray(model.predict(x_hold), dtype=np.float64)
     except Exception as exc:  # -- a composite fit that blows up is not evidence discovery would; fall back
-        logger.debug("[achievable_ceiling] composite fit failed: %s", exc)
+        logger.warning("[achievable_ceiling] composite fit failed, the composite is left out of the ceiling: %s", exc)
         return float("inf")
     y_hat = t_hat + alpha * base_hold + beta
     finite = np.isfinite(y_hat) & np.isfinite(y_hold)

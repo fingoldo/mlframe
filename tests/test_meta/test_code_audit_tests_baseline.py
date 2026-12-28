@@ -28,7 +28,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from py_ci_shared.code_audit_meta import assert_no_new_code_audit_findings
+
+from tests.test_meta._gates_pass import gates
 
 TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_code_audit_tests_baseline.json"
@@ -52,11 +55,10 @@ _TEST_QUALITY_CHECKS = [
 ]
 
 
-def test_no_new_test_quality_findings_in_the_test_suite(request):
+_audit = gates.add(assert_no_new_code_audit_findings, TESTS_DIR, _BASELINE_PATH, checks=_TEST_QUALITY_CHECKS)
+
+
+@pytest.mark.timeout(14400)  # the first test of the shared pass runs all of it
+def test_no_new_test_quality_findings_in_the_test_suite():
     """Fail on any NEW machine-dependent or non-discriminating test beyond the recorded baseline."""
-    assert_no_new_code_audit_findings(
-        root=TESTS_DIR,
-        baseline_path=_BASELINE_PATH,
-        checks=_TEST_QUALITY_CHECKS,
-        request=request,
-    )
+    _audit()

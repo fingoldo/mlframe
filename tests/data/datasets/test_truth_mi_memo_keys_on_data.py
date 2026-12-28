@@ -9,7 +9,7 @@ def test_same_columns_with_other_labels_recompute(monkeypatch):
     """Two calls with identical column names but different labels must both reach the estimator."""
     calls = []
 
-    def fake_reference_mi(columns, labels, true_prob=None):
+    def fake_reference_mi(columns, labels, true_prob=None, **_kwargs):
         """Record the call and return a marker dict."""
         calls.append(float(np.sum(labels)))
         return {"marker": calls[-1]}

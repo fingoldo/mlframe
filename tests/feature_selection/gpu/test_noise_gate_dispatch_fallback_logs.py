@@ -27,7 +27,7 @@ def test_backend_failure_in_noise_gate_dispatch_warns(monkeypatch, caplog, backe
         raise RuntimeError("driver fault")
 
     monkeypatch.setattr(policy, "gpu_globally_disabled", lambda: False)
-    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", lambda nbytes: True)
+    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: True)
     monkeypatch.setattr(bng, "_batch_mi_noise_gate_backend_choice", lambda n, k: backend)
     monkeypatch.setattr(bng, "cupy_available", lambda: True)
     monkeypatch.setattr(bng, "cuda_available", lambda: True)

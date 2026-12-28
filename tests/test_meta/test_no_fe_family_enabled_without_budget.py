@@ -27,10 +27,12 @@ from pathlib import Path
 import orjson
 import pytest
 
-from tests.test_meta._shared_ast_cache import walk_cached
-from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from py_ci_shared._core import nodes_of, walk
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+from tests.test_meta._gates_pass import pass_scan, text_of, tree_of
+from tests.test_meta._repo_files import repo_files
+
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_fe_budget_conflict_baseline.json"
@@ -98,12 +100,10 @@ def _zero_budget_preset_merged_with_a_call(tree: ast.Module) -> list[tuple[int, 
     Reported per enclosing function, and only when the merge argument is a call - merging a literal dict is already covered by the direct checks.
     """
     out: list[tuple[int, str]] = []
-    for fn in walk_cached(tree):
-        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    for fn in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef):
+        if not any(_pins_zero_budget(n) for n in walk(fn)):
             continue
-        if not any(_pins_zero_budget(n) for n in walk_cached(fn)):
-            continue
-        for n in ast.walk(fn):
+        for n in walk(fn):
             if (
                 isinstance(n, ast.Call)
                 and isinstance(n.func, ast.Attribute)
@@ -118,7 +118,7 @@ def _zero_budget_preset_merged_with_a_call(tree: ast.Module) -> list[tuple[int, 
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(_TESTS_DIR.rglob("*.py"))
+    return repo_files(_TESTS_DIR)
 
 
 def _files() -> list:
@@ -137,7 +137,7 @@ def _conflicts_in_file(py) -> set[str]:
     if tree is None:
         return out
     rel = py.relative_to(_TESTS_DIR).as_posix()
-    for node in walk_cached(tree):
+    for node in walk(tree):
         flags: list[str] = []
         if isinstance(node, ast.Call):
             flags = _conflicts_in_call(node)
@@ -206,7 +206,7 @@ def test_detector_flags_only_the_real_conflicts():
     """
     tree = ast.parse(_SAMPLE_CONFLICT)  # one-parse-ok: a synthetic snippet, not the corpus
     found = set()
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Call):
             found |= {(node.lineno, f) for f in _conflicts_in_call(node)}
         elif isinstance(node, ast.Dict):

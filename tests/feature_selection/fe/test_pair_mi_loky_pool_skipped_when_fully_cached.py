@@ -165,7 +165,7 @@ def test_the_sweep_is_skipped_when_the_batch_covers_every_pair_with_the_same_cac
         with_sweep = _run_floor(data, nbins, classes_y, dict(cached), k)
     calls: list = []
     real = mrmr_mod.compute_pairs_mis
-    monkeypatch.setattr(mrmr_mod, "compute_pairs_mis", lambda **kw: calls.append(1) or real(**kw))
+    monkeypatch.setattr(mrmr_mod, "compute_pairs_mis", lambda *_args, **kw: calls.append(1) or real(*_args, **kw))
     skipped = _run_floor(data, nbins, classes_y, dict(cached), k)
     assert calls == []
     assert list(skipped.items()) == list(with_sweep.items())
@@ -180,7 +180,7 @@ def test_a_missing_single_mi_keeps_the_sweep(monkeypatch):
     del cached[(3,)]
     calls: list = []
     real = mrmr_mod.compute_pairs_mis
-    monkeypatch.setattr(mrmr_mod, "compute_pairs_mis", lambda **kw: calls.append(1) or real(**kw))
+    monkeypatch.setattr(mrmr_mod, "compute_pairs_mis", lambda *_args, **kw: calls.append(1) or real(*_args, **kw))
     out = _run_floor(data, nbins, classes_y, cached, k)
     assert calls == [1] and (3,) in out
 

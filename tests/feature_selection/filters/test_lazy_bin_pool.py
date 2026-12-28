@@ -146,7 +146,7 @@ def test_the_decision_seam_holds_the_subsample_and_streams_codes(monkeypatch):
     from mlframe.feature_selection.filters import engineered_recipes
     from mlframe.feature_selection.filters._mrmr_fit_impl._helpers import fe_decide_on_subsample
 
-    def replay(recipe, X):
+    def replay(recipe, X, **_kwargs):
         """``a * b``."""
         return np.asarray(X["a"], dtype=np.float64) * np.asarray(X["b"], dtype=np.float64)
 

@@ -12,14 +12,14 @@ from py_ci_shared.meta_tests_parse_once import assert_meta_tests_parse_once
 
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _META_DIR = Path(__file__).resolve().parent
 
-# the modules that build the shared pass and its parse cache
-_PASS_MODULES = ("_one_pass.py", "_shared_ast_cache.py", "_gates_pass.py", "conftest.py")
+# the module that builds the shared pass
+_PASS_MODULES = ("_gates_pass.py",)
 
-_own_parses = gates.add(assert_meta_tests_parse_once, _META_DIR, parsers=("parsed_ast",), exempt=_PASS_MODULES, min_files=100)
+_own_parses = gates.add(assert_meta_tests_parse_once, _META_DIR, exempt=_PASS_MODULES, min_files=100)
 
 
 def test_no_meta_test_parses_the_corpus_by_itself():

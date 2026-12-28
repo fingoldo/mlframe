@@ -327,10 +327,10 @@ class TestLayer51_PerfBudget:
         scored_pairs: list = []
         real_batch = pair_mod.pair_su_batch
 
-        def _batch_spy(state, pairs):
+        def _batch_spy(state, pairs, **_kwargs):
             """Record the pair count and delegate to the real batched dispatcher."""
             scored_pairs.append(len(pairs))
-            return real_batch(state, pairs)
+            return real_batch(state, pairs, **_kwargs)
 
         monkeypatch.setattr(pair_mod, "pair_su_batch", _batch_spy)
         hierarchy = build_cluster_hierarchy(

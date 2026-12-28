@@ -423,7 +423,7 @@ def test_biz_val_suite_mrmr_fs_isolated_from_other_stages():
 
 
 _LTR_FS_GAP = (
-    "FS GAP: suite FS x LEARNING_TO_RANK. The LtR suite path returns a model-keyed ranker output "
+    "GAP27-02: FS GAP: suite FS x LEARNING_TO_RANK. The LtR suite path returns a model-keyed ranker output "
     "(result['cb'] -> CatBoostRanker), not the target_type-keyed baseline+FS-branch structure the other "
     "target types use, so the per-target MRMR-FS branch is not wired into the ranker path. Independently, "
     "MRMR's MI is group-naive and the suite forces strict_groups=True under the LtR group-aware split. "

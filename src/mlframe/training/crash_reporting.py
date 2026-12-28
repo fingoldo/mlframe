@@ -100,7 +100,7 @@ def enable_crash_reporting(file: TextIO | None = None, all_threads: bool = True,
     except Exception as e:  # best-effort
         logger.warning("crash diagnostics install failed: %s", e)
 
-    _ENABLED = ok
     if ok:
+        _ENABLED = True
         logger.info("Crash reporting enabled (faulthandler + WER suppression on Windows)")
     return ok

@@ -237,7 +237,7 @@ def test_cat_interactions_kway_secondary_key(monkeypatch: pytest.MonkeyPatch) ->
     triples = sorted(combinations(range(5), 3))
     state = {"calls": 0}
 
-    def _fake_expand(*, factors_data, seed_indices, **_kw):
+    def _fake_expand(*_args, factors_data, seed_indices, **_kw):
         """First seed batch yields nothing so the all-pairs fallback runs; later seeds yield tied triples in descending tuple order."""
         state["calls"] += 1
         if state["calls"] == 1:

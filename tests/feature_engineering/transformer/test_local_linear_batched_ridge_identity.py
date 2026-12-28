@@ -39,7 +39,7 @@ def _fake_build(pool, **kwargs):
     return _ExactKNN(pool)
 
 
-def _fake_query(index: _ExactKNN, anchor: np.ndarray, k: int):
+def _fake_query(index: _ExactKNN, anchor: np.ndarray, k: int, **_kwargs):
     """Helper: Fake query."""
     a = np.asarray(anchor, dtype=np.float64)
     an = a / np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-12)

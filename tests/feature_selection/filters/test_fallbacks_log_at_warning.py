@@ -19,7 +19,7 @@ class _Estimator:
 def test_binning_meta_falls_back_with_a_warning(monkeypatch, caplog):
     """A spec that cannot be resolved falls back to the estimator attributes and logs why."""
 
-    def _raise(_est):
+    def _raise(_est, **_kwargs):
         """Stand in for a spec resolution that fails."""
         raise ValueError("no spec for this estimator")
 

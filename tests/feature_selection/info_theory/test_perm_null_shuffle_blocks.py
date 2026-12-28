@@ -40,10 +40,10 @@ def test_a_label_matrix_that_does_not_fit_runs_in_shuffle_blocks(monkeypatch):
 
     orig = R.pooled_gain_floor_perms_cupy
 
-    def counted(*a):
+    def counted(*a, **_kwargs):
         """The real kernel, its shuffle count recorded."""
         calls.append(int(a[6].shape[0]))
-        return orig(*a)
+        return orig(*a, **_kwargs)
 
     monkeypatch.setattr(R, "pooled_gain_floor_perms_cupy", counted)
     monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda nbytes, *a, **k: nbytes <= limit)

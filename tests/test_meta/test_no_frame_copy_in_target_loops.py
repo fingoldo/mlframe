@@ -13,14 +13,15 @@ import orjson
 from collections import Counter
 from pathlib import Path
 
-import mlframe
 import pytest
+from py_ci_shared._core import nodes_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 from tests.test_meta._gates_pass import pass_scan, tree_of
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-_PKG = Path(mlframe.__file__).resolve().parent
+_PKG = PACKAGE_DIR
 _SCOPE = (_PKG / "training" / "composite", _PKG / "training" / "core")
 _BASELINE = Path(__file__).resolve().parent / "_frame_copy_baseline.json"
 _MARKER = "# frame-copy:"
@@ -39,9 +40,7 @@ def frame_copies(tree: ast.Module, source: str) -> list[tuple[str, int]]:
     """``(what, line)`` for every unmarked frame copy: ``<frame>.copy()``, ``<frame>.clone()`` or ``concat`` of a column selection."""
     lines = source.split("\n")
     out = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         func = node.func
         what = None
         shallow = any(k.arg == "deep" and getattr(k.value, "value", None) is False for k in node.keywords)
@@ -60,7 +59,7 @@ def frame_copies(tree: ast.Module, source: str) -> list[tuple[str, int]]:
 
 def _files() -> list:
     """The files this check reads."""
-    return [path for root in _SCOPE for path in sorted(root.rglob("*.py")) if "_benchmarks" not in path.parts]
+    return [path for root in _SCOPE for path in repo_files(root) if "_benchmarks" not in path.parts]
 
 
 def _copies_in_file(path):

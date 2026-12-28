@@ -36,7 +36,7 @@ def test_split_emitter_titles_and_plot_names(monkeypatch):
     from mlframe.training.core import _phase_dummy_baselines as m
 
     seen = []
-    monkeypatch.setattr(m, "report_model_perf", lambda **kw: seen.append(kw))
+    monkeypatch.setattr(m, "report_model_perf", lambda *_args, **kw: seen.append(kw))
     monkeypatch.setattr(m, "_has_rows", lambda t: True)
     rep = SimpleNamespace(strongest="mean")
     split = lambda raw, tt: (raw, None)

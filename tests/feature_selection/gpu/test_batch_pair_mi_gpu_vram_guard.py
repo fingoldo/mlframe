@@ -139,7 +139,7 @@ def test_forced_cuda_vram_insufficient_uses_row_chunked_not_bare_fallback(monkey
 
     calls = {"row_chunked": 0}
 
-    def _fake_row_chunked(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y):
+    def _fake_row_chunked(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y, **_kwargs):
         """Fake row chunked."""
         calls["row_chunked"] += 1
         return np.zeros(pair_a.shape[0], dtype=np.float64)
@@ -226,7 +226,7 @@ def test_auto_choice_cuda_falls_back_via_row_chunked_when_vram_insufficient(monk
         """Boom full."""
         raise AssertionError("batch_pair_mi_cuda (full-upload) must NOT be invoked when the VRAM guard fails")
 
-    def _fake_row_chunked(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y):
+    def _fake_row_chunked(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y, **_kwargs):
         """Fake row chunked."""
         return np.zeros(pair_a.shape[0], dtype=np.float64)
 
@@ -249,7 +249,7 @@ def test_auto_choice_cuda_uses_gpu_when_vram_fits(monkeypatch):
 
     calls = {"n": 0}
 
-    def _fake_cuda(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y):
+    def _fake_cuda(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y, **_kwargs):
         """Fake cuda."""
         calls["n"] += 1
         return np.zeros(pair_a.shape[0], dtype=np.float64)

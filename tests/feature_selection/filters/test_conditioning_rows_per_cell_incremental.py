@@ -53,10 +53,10 @@ def test_a_growing_selection_folds_only_the_new_columns(monkeypatch):
     widths: list = []
     real = engineered.merge_vars
 
-    def spy(**kwargs):
+    def spy(*_args, **kwargs):
         """Record how many columns each fold covers."""
         widths.append(len(kwargs["vars_indices"]))
-        return real(**kwargs)
+        return real(*_args, **kwargs)
 
     monkeypatch.setattr(engineered, "merge_vars", spy)
     ctx = _context([0, 1, 2], data, nbins)
@@ -80,10 +80,10 @@ def test_a_saturated_set_is_not_folded_further_and_gives_the_full_fold_value(mon
     widths: list = []
     real = engineered.merge_vars
 
-    def spy(**kwargs):
+    def spy(*_args, **kwargs):
         """Record how many columns each fold covers."""
         widths.append(len(kwargs["vars_indices"]))
-        return real(**kwargs)
+        return real(*_args, **kwargs)
 
     monkeypatch.setattr(engineered, "merge_vars", spy)
     for size in (2, 3):
@@ -125,11 +125,11 @@ def test_threads_of_one_context_fold_a_new_set_once(monkeypatch):
         def __exit__(self, *exc):
             return lock.__exit__(*exc)
 
-    def slow(**kwargs):
+    def slow(*_args, **kwargs):
         """The fold, held until every other thread has asked for the lock (so they all meet the new set while it is folded)."""
         folds.append(len(kwargs["vars_indices"]))
         assert all_arrived.wait(30.0)
-        return real(**kwargs)
+        return real(*_args, **kwargs)
 
     monkeypatch.setattr(engineered, "_fold_lock", lambda _ctx: _CountingLock())
     monkeypatch.setattr(engineered, "merge_vars", slow)

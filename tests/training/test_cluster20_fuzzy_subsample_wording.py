@@ -15,7 +15,7 @@ def _capture_fit_input(monkeypatch, values):
 
     captured = {}
 
-    def _fake_fit(sample, n_sets, kind):
+    def _fake_fit(sample, n_sets, kind, **_kwargs):
         """Record the sample the fit was given."""
         captured["sample"] = np.asarray(sample).copy()
         return None

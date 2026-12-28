@@ -21,10 +21,12 @@ import pathlib
 
 import pytest
 
-from tests.test_meta._shared_ast_cache import walk_cached
-from tests.test_meta._gates_pass import pass_scan, tree_of
+from py_ci_shared._core import nodes_of, walk
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import repo_files
+
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCANNED_ROOTS = ("src/mlframe", "tests")
@@ -48,7 +50,7 @@ def _python_floor() -> tuple[int, int]:
 
 def _python_files() -> list[pathlib.Path]:
     """Every Python file under the scanned roots."""
-    return [path for root in SCANNED_ROOTS if (REPO_ROOT / root).exists() for path in sorted((REPO_ROOT / root).rglob("*.py"))]
+    return [path for root in SCANNED_ROOTS if (REPO_ROOT / root).exists() for path in repo_files(REPO_ROOT / root)]
 
 
 def _guarded_import_lines(tree: ast.Module) -> set[int]:
@@ -60,22 +62,20 @@ def _guarded_import_lines(tree: ast.Module) -> set[int]:
     """
     guarded: set[int] = set()
 
-    for node in walk_cached(tree):
-        if isinstance(node, ast.If) and any(isinstance(n, ast.Attribute) and n.attr == "version_info" for n in ast.walk(node.test)):
+    for node in nodes_of(tree, ast.If):
+        if any(isinstance(n, ast.Attribute) and n.attr == "version_info" for n in walk(node.test)):
             for branch in (node.body, node.orelse):
                 for stmt in branch:
-                    for inner in ast.walk(stmt):
+                    for inner in walk(stmt):
                         if isinstance(inner, (ast.Import, ast.ImportFrom)):
                             guarded.add(inner.lineno)
 
-    for node in walk_cached(tree):
-        if not isinstance(node, ast.Try):
-            continue
-        handles_import_error = any(handler.type is None or any(isinstance(n, ast.Name) and n.id in {"ImportError", "ModuleNotFoundError"} for n in ast.walk(handler.type)) for handler in node.handlers)
+    for node in nodes_of(tree, ast.Try):
+        handles_import_error = any(handler.type is None or any(isinstance(n, ast.Name) and n.id in {"ImportError", "ModuleNotFoundError"} for n in walk(handler.type)) for handler in node.handlers)
         if not handles_import_error:
             continue
         for stmt in node.body:
-            for inner in ast.walk(stmt):
+            for inner in walk(stmt):
                 if isinstance(inner, (ast.Import, ast.ImportFrom)):
                     guarded.add(inner.lineno)
     return guarded
@@ -84,12 +84,10 @@ def _guarded_import_lines(tree: ast.Module) -> set[int]:
 def _walrus_target_lines(tree: ast.Module) -> list[int]:
     """Line numbers of assignments with a walrus inside a target."""
     lines = []
-    for node in walk_cached(tree):
-        if not isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
-            continue
+    for node in nodes_of(tree, ast.Assign, ast.AugAssign, ast.AnnAssign):
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for target in targets:
-            for inner in ast.walk(target):
+            for inner in walk(target):
                 if isinstance(inner, ast.NamedExpr):
                     lines.append(node.lineno)
     return lines
@@ -99,7 +97,7 @@ def _unguarded_newer_imports(tree: ast.Module) -> list[tuple[int, str]]:
     """``(line, module)`` of each unguarded import of a module listed in NEWER_STDLIB."""
     guarded = _guarded_import_lines(tree)
     found = []
-    for node in walk_cached(tree):
+    for node in walk(tree):
         names = [a.name for a in node.names] if isinstance(node, ast.Import) else ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
         for name in names:
             root_name = (name or "").split(".")[0]
@@ -111,9 +109,7 @@ def _unguarded_newer_imports(tree: ast.Module) -> list[tuple[int, str]]:
 def _newer_call_keywords(tree: ast.Module) -> list[tuple[int, str, str]]:
     """``(line, function, keyword)`` of each literal call keyword listed in NEWER_CALL_KWARGS."""
     found = []
-    for node in walk_cached(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
         for kw in node.keywords:
             if kw.arg and kw.arg in NEWER_CALL_KWARGS.get(fname, set()):
@@ -137,7 +133,7 @@ def _check_file(path: pathlib.Path) -> dict | None:
         return None
     return {
         "walrus": _walrus_target_lines(tree),
-        "match": [node.lineno for node in walk_cached(tree) if node.__class__.__name__ == "Match"],
+        "match": [node.lineno for node in walk(tree) if node.__class__.__name__ == "Match"],
         "imports": _unguarded_newer_imports(tree),
         "kwargs": _newer_call_keywords(tree),
     }

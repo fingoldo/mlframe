@@ -34,11 +34,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _offline_kernel_report import ARCH_LIMITS, build_ptx_and_report, entry_reports, launch_bounds_violations, local_device_limits, markdown, occupancy, required_arch
 from _offline_kernel_sources import KernelVariant, all_variants, leftover_placeholders
 
-from py_ci_shared._core.perfile import checked_per_file, run_check
-
-from tests.test_meta._gates_pass import gates
-
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)
 
 _ALL_ARCHS = (61, 70, 75, 86, 89, 90, 120)  # sm_52 is out: double atomicAdd needs sm_60+, and its Maxwell cards are legacy
 _DEFAULT_ARCHS = (61, 120)
@@ -163,7 +159,7 @@ def test_every_production_kernel_source_is_covered():
     """The extraction finds production kernels and every variant resolved all its placeholders (a table gap fails here, it is not skipped)."""
     assert len(_VARIANTS) >= 100, f"only {len(_VARIANTS)} kernel variants found"
     unresolved = {_variant_id(v): leftover_placeholders(v) for v in _VARIANTS if leftover_placeholders(v)}
-    assert not unresolved, f"placeholders without a fill in tests/test_meta/_offline_kernel_sources.py: {unresolved}"
+    assert not unresolved, f"placeholders without a fill in tests/feature_selection/gpu/_offline_kernel_sources.py: {unresolved}"
 
 
 def test_every_elementwise_kernel_site_is_built():
@@ -240,7 +236,7 @@ def test_no_kernel_hardcodes_the_min_blocks_of_launch_bounds():
     """``__launch_bounds__(T, B)`` with a literal ``B`` is a number tuned on one card: threads per SM are 2048, 1536 or 1024 by architecture, and a hint above the limit is
     ignored with a ptxas warning. ``B`` must come from a macro derived from ``__CUDA_ARCH__`` (the host-side launch-geometry gate does not see kernel source).
     """
-    root = Path(__file__).resolve().parents[2] / "src" / "mlframe"
+    root = Path(__file__).resolve().parents[3] / "src" / "mlframe"
     hits = []
     files = list(root.rglob("*.py"))
     assert_scanned_enough(len(files), "src/mlframe")
@@ -310,27 +306,13 @@ def test_report_builds_and_can_be_written():
         Path(out).write_text(text, encoding="utf-8")
 
 
-def _kernel_names_check():
-    """The per-file form of :func:`_scan_kernel_names`."""
+def test_every_global_kernel_name_written_in_a_file_is_compiled():
+    """Name-level coverage diff (py-ci-shared's ``cuda_kernel_names`` gate): every ``__global__`` kernel name in a production file appears in a variant compiled for that file, so a file with one extracted
+    kernel and one dropped kernel fails; a template spelling like ``bin_codes_TYPENAME`` matches the concrete names its recipe builds."""
     from _offline_kernel_sources import ROOT, _EXCLUDED_PARTS
     from py_ci_shared.cuda_kernel_names import assert_cuda_kernel_names
 
     compiled: dict = {}
     for v in _VARIANTS:
         compiled.setdefault(v.key.split("::")[0].split("mlframe/", 1)[1], []).append(v.source)
-    return assert_cuda_kernel_names.per_file(ROOT, compiled=compiled, exclude=_EXCLUDED_PARTS, min_files=500)
-
-
-@checked_per_file(_kernel_names_check)
-def _scan_kernel_names():
-    """Call the shared gate; registered for the shared pass."""
-    run_check(_kernel_names_check())
-
-
-_kernel_names = gates.add(_scan_kernel_names)
-
-
-def test_every_global_kernel_name_written_in_a_file_is_compiled():
-    """Name-level coverage diff (py-ci-shared's ``cuda_kernel_names`` gate): every ``__global__`` kernel name in a production file appears in a variant compiled for that file, so a file with one extracted
-    kernel and one dropped kernel fails; a template spelling like ``bin_codes_TYPENAME`` matches the concrete names its recipe builds."""
-    _kernel_names()
+    assert_cuda_kernel_names(ROOT, compiled=compiled, exclude=_EXCLUDED_PARTS, min_files=500)

@@ -92,7 +92,7 @@ def test_legacy_sweep_only_computes_missing_pairs(monkeypatch):
 
     computed_pairs = []
 
-    def _spy_mi_direct(data, x, y, **kwargs):
+    def _spy_mi_direct(data, x, y, *_args, **kwargs):
         """Spy mi direct."""
         computed_pairs.append(tuple(x))
         return 0.05, 1.0

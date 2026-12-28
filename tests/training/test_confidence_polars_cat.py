@@ -28,6 +28,13 @@ import pytest
 from mlframe.training._eval_helpers import run_confidence_analysis
 
 
+def _assert_fitted_on_the_categorical(model) -> None:
+    """The analysis was not skipped: it returned a fitted model that took ``cat_0`` as a categorical feature."""
+    assert model is not None, "the confidence analysis was skipped"
+    assert model.is_fitted()
+    assert [model.feature_names_[i] for i in model.get_cat_feature_indices()] == ["cat_0"]
+
+
 def _confidence_inputs(use_polars: bool, with_null: bool, use_categorical: bool):
     """Builds numeric+categorical inputs, optionally as polars, with nulls, for confidence-analysis tests."""
     n = 200
@@ -90,8 +97,7 @@ def test_run_confidence_analysis_polars_cat_paths(with_null: bool, use_categoric
         confidence_model_kwargs={"iterations": 5},
         verbose=False,
     )
-    # Either a result dict / fig / None - just MUST NOT raise.
-    assert out is None or out is not None  # tautology; the contract is "no crash"
+    _assert_fitted_on_the_categorical(out)
 
 
 def test_run_confidence_analysis_polars_cat_features_none_autodetect_path() -> None:
@@ -107,7 +113,7 @@ def test_run_confidence_analysis_polars_cat_features_none_autodetect_path() -> N
         confidence_model_kwargs={"iterations": 5},
         verbose=False,
     )
-    assert out is None or out is not None  # no-crash contract
+    _assert_fitted_on_the_categorical(out)
 
 
 def test_run_confidence_analysis_pandas_categorical_with_nulls() -> None:
@@ -122,4 +128,4 @@ def test_run_confidence_analysis_pandas_categorical_with_nulls() -> None:
         confidence_model_kwargs={"iterations": 5},
         verbose=False,
     )
-    assert out is None or out is not None  # no-crash contract
+    _assert_fitted_on_the_categorical(out)

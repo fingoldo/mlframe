@@ -21,9 +21,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 import pytest
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
@@ -169,7 +171,7 @@ def _iter_prod_files() -> list[Path]:
         base = _SRC / d
         if not base.exists():
             continue
-        for p in base.rglob("*.py"):
+        for p in repo_files(base):
             if "__pycache__" in p.parts or "_benchmarks" in p.parts:
                 continue
             files.append(p)
@@ -191,7 +193,7 @@ def _banned_hits(path: Path) -> list[tuple[int, str]]:
     # Local names bound to a banned sklearn metric via import (handles `as` aliases).
     aliased: dict[str, str] = {}
 
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             if mod == "sklearn.metrics" or mod.startswith("sklearn.metrics."):
@@ -203,9 +205,7 @@ def _banned_hits(path: Path) -> list[tuple[int, str]]:
             # `import sklearn.metrics as m` -> m.log_loss(...) caught by the call branch below on attr.
             pass
 
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    for node in nodes_of(tree, ast.Call):
         func = node.func
         # sklearn.metrics.roc_auc_score(...) attribute call
         if isinstance(func, ast.Attribute) and func.attr in _BANNED:

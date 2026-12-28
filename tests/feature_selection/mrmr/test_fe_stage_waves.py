@@ -41,7 +41,7 @@ def test_the_results_come_back_in_stage_order_and_a_refused_wave_runs_one_by_one
         return lambda est: (calls.append(i), i)[1]
 
     stages = [stage(0), stage(1), stage(2)]
-    monkeypatch.setattr(W, "run_stages_concurrently", lambda est, st, w, vram_weights, n_rows: [s(est) for s in st])
+    monkeypatch.setattr(W, "run_stages_concurrently", lambda est, st, w, vram_weights, n_rows, **_kwargs: [s(est) for s in st])
     assert W.run_stage_waves(object(), stages, [(0,), (1, 2)], n_rows=10) == [0, 1, 2]
     calls.clear()
     monkeypatch.setattr(W, "run_stages_concurrently", lambda *a, **k: None)

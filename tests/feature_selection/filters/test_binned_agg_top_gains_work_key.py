@@ -28,8 +28,8 @@ def test_a_batch_of_many_candidates_asks_with_its_work(monkeypatch):
             return "device" if n_samples > 500 else "host"
 
     monkeypatch.setattr(tg, "_SPEC", _Spec())
-    monkeypatch.setattr(tg, "_dev", lambda u, prep, sums, m: np.full(u.shape[0], 7.0))
-    monkeypatch.setattr(tg, "_host", lambda *a: pytest.fail("the host ran for a device-sized call"))
+    monkeypatch.setattr(tg, "_dev", lambda u, prep, sums, m, **_kwargs: np.full(u.shape[0], 7.0))
+    monkeypatch.setattr(tg, "_host", lambda *a, **_kwargs: pytest.fail("the host ran for a device-sized call"))
     out = tg.top_gains_auto(np.random.default_rng(0).random((500, tg._SWEEP_CELLS)), {}, {}, np.zeros((300, tg._SWEEP_CELLS)))
     assert asked == [25000] and out.tolist() == [7.0] * 500
 
@@ -45,8 +45,8 @@ def test_a_declining_device_leaves_the_answer_to_the_host(monkeypatch):
             return "device"
 
     monkeypatch.setattr(tg, "_SPEC", _Spec())
-    monkeypatch.setattr(tg, "_dev", lambda *a: None)
-    monkeypatch.setattr(tg, "_host", lambda u, *a: np.full(u.shape[0], 3.0))
+    monkeypatch.setattr(tg, "_dev", lambda *a, **_kwargs: None)
+    monkeypatch.setattr(tg, "_host", lambda u, *a, **_kwargs: np.full(u.shape[0], 3.0))
     assert tg.top_gains_auto(np.zeros((4, 5)), {}, {}, np.zeros((2, 5))).tolist() == [3.0] * 4
 
 

@@ -22,6 +22,7 @@ def _designs(monkeypatch, n_designs=3):
     for j in range(n_designs):
         basis = np.column_stack([np.sin((k + 1 + j) * mains[0]) for k in range(4)])
         designs.append(_PartnerDesign(x, y, mains, basis, forms))
+    assert len(designs) == n_designs > 0
     assert all(hasattr(d.blocks[0], "__cuda_array_interface__") for d in designs)
     return designs, forms
 

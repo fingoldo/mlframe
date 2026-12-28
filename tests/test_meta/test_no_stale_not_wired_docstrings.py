@@ -22,13 +22,14 @@ from pathlib import Path
 import orjson
 import pytest
 
-import mlframe
+from py_ci_shared._core import nodes_of, walk
 from tests.test_meta._gates_pass import pass_scan, tree_of
+from tests.test_meta._repo_files import PACKAGE_DIR, repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
-MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
+MLFRAME_DIR = PACKAGE_DIR
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
 _MRMR_CLASS_PATH = _FILTERS_DIR / "mrmr" / "_mrmr_class.py"
 _BASELINE_PATH = Path(__file__).resolve().parent / "_stale_not_wired_docstring_baseline.json"
@@ -51,7 +52,7 @@ def _true_default_enable_params(tree: ast.Module) -> set[str]:
     """Every ``fe_*_enable``-style ``MRMR.__init__`` constructor parameter whose AST default is the
     literal ``True`` -- i.e. every mechanism that IS default-on in production."""
     out: set[str] = set()
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not (isinstance(node, ast.FunctionDef) and node.name == "__init__"):
             continue
         args = node.args
@@ -78,7 +79,7 @@ def _docstring_family_tokens(text: str) -> set[str]:
 
 def _candidate_files() -> list[Path]:
     """The files this gate scans; the population canary asserts the list is not empty."""
-    return sorted(_FILTERS_DIR.rglob("*.py"))
+    return repo_files(_FILTERS_DIR)
 
 
 def _files() -> list:
@@ -114,9 +115,7 @@ def _claims_in_tree(tree: ast.Module, rel: str, stem: str) -> "list[tuple[str, s
     module_doc = ast.get_docstring(tree, clean=False) or ""
     if _NOT_WIRED_RE.search(module_doc):
         out.append((f"{rel}:1", stem_tokens | _docstring_family_tokens(module_doc)))
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
+    for node in nodes_of(tree, ast.FunctionDef, ast.AsyncFunctionDef):
         fn_doc = ast.get_docstring(node, clean=False) or ""
         if _NOT_WIRED_RE.search(fn_doc):
             out.append((f"{rel}:{node.lineno}", stem_tokens | _docstring_family_tokens(node.name) | _docstring_family_tokens(fn_doc)))

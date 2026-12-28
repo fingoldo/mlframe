@@ -8,6 +8,7 @@ benchmark/profiling trees). Re-measure with `python -m py_ci_shared.mypy_gate sr
 from __future__ import annotations
 
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._repo_files import repo_files
 
 import re
 from pathlib import Path
@@ -21,6 +22,6 @@ def test_precommit_mypy_runs_through_mypy_gate_with_a_floor_sized_from_the_tree(
     """The blocking mypy hook asserts completion and names a floor within 85-100% of the checked source files."""
     floors = [int(m) for m in _FLOOR.findall((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))]
     assert len(floors) == 1, f"expected one mypy_gate --min-files hook over src/mlframe, found {floors}"
-    measured = sum(1 for p in (REPO_ROOT / "src" / "mlframe").rglob("*.py") if not _EXCLUDED & set(p.parts))
+    measured = sum(1 for p in repo_files(REPO_ROOT / "src" / "mlframe") if not _EXCLUDED & set(p.parts))
     assert_scanned_enough(measured, "src/mlframe")
     assert 0.85 * measured <= floors[0] <= measured, f"--min-files {floors[0]} is not within 85-100% of {measured} source files; re-measure"

@@ -22,10 +22,10 @@ def test_target_classes_are_built_once_and_results_unchanged(monkeypatch):
     calls = []
     real = P.merge_vars
 
-    def counting(**kw):
+    def counting(*_args, **kw):
         """The real merge, counted."""
         calls.append(tuple(kw["vars_indices"]))
-        return real(**kw)
+        return real(*_args, **kw)
 
     monkeypatch.setattr(P, "merge_vars", counting)
     monkeypatch.setattr(P, "_TARGET_MEMO", {})

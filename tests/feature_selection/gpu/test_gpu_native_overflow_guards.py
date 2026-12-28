@@ -77,6 +77,7 @@ def test_column_slabs_cover_columns_in_order():
     """Column slabs hold at most the limit and tile the column range exactly."""
     for n_cols, limit in [(1, 3), (3, 3), (8, 3), (65_541, 65_535)]:
         slabs = column_slabs(n_cols, limit)
+        assert slabs
         assert all(0 < stop - start <= limit for start, stop in slabs)
         assert [c for start, stop in slabs for c in range(start, stop)] == list(range(n_cols))
     assert column_slabs(0, 3) == []

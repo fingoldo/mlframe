@@ -63,7 +63,7 @@ def test_batch_detector_does_not_turn_a_column_fault_into_no_hinge(monkeypatch, 
     monkeypatch.setitem(sys.modules, "cupy", fake_cp)
     from mlframe.feature_selection.filters import _fe_resident_operands as RO
 
-    monkeypatch.setattr(RO, "resident_operand", lambda arr, name, dtype=None: arr)
+    monkeypatch.setattr(RO, "resident_operand", lambda arr, name, dtype=None, **_kwargs: arr)
     monkeypatch.setattr(RB, "_batched_precheck_gpu", lambda *a, **k: np.array([True, True]))
     monkeypatch.setattr(R, "detect_hinge_breakpoints_gpu", lambda *a, **k: None)
     kw = dict(
@@ -97,7 +97,7 @@ def test_precheck_survivors_streams_column_blocks(monkeypatch):
     y = rng.normal(size=n)
     seen: list = []
 
-    def fake_drops(xs, yy, qs, min_seg, *a):
+    def fake_drops(xs, yy, qs, min_seg, *a, **_kwargs):
         """Records the block width and reports every column as a survivor."""
         seen.append(xs.shape[0])
         return np.ones(xs.shape[0])

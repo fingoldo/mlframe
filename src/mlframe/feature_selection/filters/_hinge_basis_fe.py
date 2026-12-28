@@ -185,7 +185,7 @@ def _segmented_sse(x: np.ndarray, y: np.ndarray, tau: float) -> float:
     try:
         coef, *_ = np.linalg.lstsq(A, y, rcond=None)
     except Exception as e:
-        logger.debug("_segmented_sse: lstsq failed for tau=%.6g, returning inf (caller's argmin skips it): %s", tau, e)
+        logger.warning("_segmented_sse: lstsq failed for tau=%.6g, returning inf (caller's argmin skips it): %s", tau, e)
         return float("inf")
     resid = y - A @ coef
     return float(resid @ resid)

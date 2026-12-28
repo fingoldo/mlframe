@@ -64,7 +64,7 @@ def test_cuda_fastpath_failure_is_warned_not_debug(monkeypatch, caplog):
     monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: True)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed, **_kwargs: True)
 
     def _boom(*a, **kw):
         """Raise like a failing device kernel."""

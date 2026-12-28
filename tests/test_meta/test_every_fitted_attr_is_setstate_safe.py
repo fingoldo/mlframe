@@ -12,17 +12,19 @@ fitted attribute has to be given a roster entry, or be added to the baseline del
 
 from __future__ import annotations
 
+from py_ci_shared._core import walk
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
 import pathlib
-import sys
 
 import pytest
 
+from tests.test_meta._declared import dict_keys
 from tests.test_meta._gates_pass import add_scan
+from tests.test_meta._repo_files import repo_files
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 
 _TESTS_META = pathlib.Path(__file__).resolve().parent
@@ -48,7 +50,7 @@ def _files() -> list:
     """The files this check reads."""
     out: list = []
     for package in _PACKAGES:
-        files = sorted((_SRC / package).rglob("*.py"))
+        files = repo_files(_SRC / package)
         assert_scanned_enough(len(files), str(_SRC / package), minimum=1)
         out += files
     return out
@@ -57,7 +59,7 @@ def _files() -> list:
 def _attrs_in_file(parsed) -> set:
     """What one file contributes to this check."""
     names: set = set()
-    for node in ast.walk(parsed.tree):
+    for node in walk(parsed.tree):
         if isinstance(node, ast.Assign):
             targets = node.targets
         elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
@@ -85,10 +87,7 @@ def _assigned_fitted_attrs() -> set:
 
 def _roster_keys() -> set:
     """The hand-maintained set of attributes ``__setstate__`` backfills."""
-    sys.path.insert(0, str(_SRC))
-    from mlframe.feature_selection.filters.mrmr._mrmr_setstate_defaults import _SETSTATE_LEGACY_DEFAULTS
-
-    return set(_SETSTATE_LEGACY_DEFAULTS)
+    return set(dict_keys(_SRC / "mlframe" / "feature_selection" / "filters" / "mrmr" / "_mrmr_setstate_defaults.py", "_SETSTATE_LEGACY_DEFAULTS"))
 
 
 def _uncovered() -> set:

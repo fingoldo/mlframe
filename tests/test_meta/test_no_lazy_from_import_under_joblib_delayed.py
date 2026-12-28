@@ -14,7 +14,7 @@ from py_ci_shared.module_cache_thread_safety import RULE_IMPORT, assert_thread_s
 
 from tests.test_meta._gates_pass import gates
 
-pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]
+pytestmark = pytest.mark.timeout(3600)  # the first test of the shared pass runs this worker's part of it
 
 _SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 

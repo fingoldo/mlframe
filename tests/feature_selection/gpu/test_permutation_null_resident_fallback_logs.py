@@ -48,7 +48,7 @@ def test_pair_floor_vram_decline_is_logged(monkeypatch, caplog):
     """A VRAM-cushion refusal that sends the order-2 floor to the CPU says so."""
     from mlframe.feature_selection.filters import _fe_gpu_vram
 
-    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes: False)
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda nbytes, **_kwargs: False)
     with caplog.at_level(logging.WARNING):
         assert pr.pair_maxt_perm_null_gpu_enabled(1000, 50) is False
     assert any(rec.levelno >= logging.WARNING and "no VRAM cushion" in rec.getMessage() for rec in caplog.records)

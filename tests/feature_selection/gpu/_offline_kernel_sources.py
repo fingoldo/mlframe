@@ -17,7 +17,7 @@ from typing import Callable
 from py_ci_shared._core.source import clear_parse_cache
 from py_ci_shared.cuda_kernel_sources import find_cuda_kernel_sources, module_str_constant
 
-ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
+ROOT = Path(__file__).resolve().parents[3] / "src" / "mlframe"
 _EXCLUDED_PARTS = ("_benchmarks", "kernel_prototypes")
 _REAL_TYPES = ("float", "double")
 _PLACEHOLDER_RE = re.compile(r"\{[A-Z_0-9]+\}|%[A-Z_0-9]+%|__[A-Z_0-9]+__")

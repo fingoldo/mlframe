@@ -74,7 +74,7 @@ def _train_eval_auc(X_tr: np.ndarray, y_tr: np.ndarray, X_te: np.ndarray, y_te: 
 
 
 _ROW_ATTENTION_GAP_REASON = (
-    "GO/NO-GO biz_value gate: row-attention does not deliver its multi-head random-subspace promise on its OWN designed-for synthetic "
+    "GAP27-01: GO/NO-GO biz_value gate: row-attention does not deliver its multi-head random-subspace promise on its OWN designed-for synthetic "
     "(lift_vs_raw ~ 0). The multi-head subspace MI estimator may be too noisy at the n=2000 test size, which the sibling test below measures at n=6000; "
     "the block needs either a real fix or an honest removal."
 )

@@ -20,6 +20,8 @@ from pathlib import Path
 
 from py_ci_shared.env_write_restore import assert_env_write_restore
 
+from tests.test_meta._gates_pass import gates
+
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_env_write_restore_baseline.json"
 
@@ -31,7 +33,10 @@ _EXEMPT = {
 }
 
 
-def test_no_new_unrestored_environment_write_in_tests(request):
+# ~3400 test modules today; a scan that parsed fewer than 1000 has stopped reaching the tree.
+_env_writes = gates.add(assert_env_write_restore, _TESTS_DIR, baseline_path=_BASELINE_PATH, min_files=1000, exempt=_EXEMPT)
+
+
+def test_no_new_unrestored_environment_write_in_tests():
     """No test function gains an unrestored ``os.environ`` write beyond the baseline, and no baseline entry is stale."""
-    # ~3400 test modules today; a scan that parsed fewer than 1000 has stopped reaching the tree.
-    assert_env_write_restore(_TESTS_DIR, baseline_path=_BASELINE_PATH, min_files=1000, request=request, exempt=_EXEMPT)
+    _env_writes()

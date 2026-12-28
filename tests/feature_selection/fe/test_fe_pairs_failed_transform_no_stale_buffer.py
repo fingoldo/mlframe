@@ -34,7 +34,7 @@ def test_failed_transform_nulls_slot_and_excludes_candidate(monkeypatch):
     monkeypatch.setattr(
         _chunks,
         "_dispatch_batch_mi_with_noise_gate",
-        lambda *, disc_2d, **kw: np.zeros(disc_2d.shape[1], dtype=np.float64),
+        lambda *_args, disc_2d, **kw: np.zeros(disc_2d.shape[1], dtype=np.float64),
     )
 
     n = 64

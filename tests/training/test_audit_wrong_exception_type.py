@@ -336,7 +336,7 @@ def test_categorical_numaggs_count_mismatch_is_runtimeerror(monkeypatch) -> None
 
     from mlframe.feature_engineering import categorical
 
-    monkeypatch.setattr(categorical, "compute_numaggs", lambda **kwargs: [1.0])
+    monkeypatch.setattr(categorical, "compute_numaggs", lambda *_args, **kwargs: [1.0])
     series = pd.Series([1.0, 2.0, 2.0, 3.0, 3.0, 3.0])
     with pytest.raises(RuntimeError, match=r"compute_numaggs\(directional_only=True\) returned 1 values but \d+ names are registered"):
         categorical.compute_countaggs(series, counts_compute_numaggs=False, counts_compute_values_numaggs=True)
