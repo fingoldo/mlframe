@@ -140,9 +140,11 @@ def _gate_sample_matrix(X: Any, base_names: list, rows: "np.ndarray | None") -> 
     from ._frame_block_gather import frame_rows_at
 
     dt = _crit_np_dtype()
+    finite: np.ndarray
     out = frame_rows_at(X, base_names, np.arange(len(X)) if rows is None else rows, dt) if is_pandas(X) and base_names else None
     if out is not None:  # the frame's numpy blocks, one parallel pass a block
-        return np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+        finite = np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+        return finite
     arrays = [fe_column_values(X, nm) for nm in base_names] if is_pandas(X) else None
     if arrays is not None and all(a.ndim == 1 and a.dtype.kind in "biuf" for a in arrays):
         from ._fast_host_ops import columns_at_rows
@@ -150,7 +152,8 @@ def _gate_sample_matrix(X: Any, base_names: list, rows: "np.ndarray | None") -> 
         out = columns_at_rows(arrays, np.arange(len(X)) if rows is None else rows, dt)
     else:
         out = np.array((X if rows is None else X.iloc[rows])[base_names].to_numpy(dtype=dt), dtype=dt, order="C", copy=True)  # its own buffer: zeroed in place below
-    return np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+    finite = np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+    return finite
 
 
 def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf: bool, seed: int) -> bool:

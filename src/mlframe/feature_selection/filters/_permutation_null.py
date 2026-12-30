@@ -482,9 +482,9 @@ def _order1_candidate_stats_flat(
             order1_scaled_bytes_njit(data, cols, nbs, np.int64(nbins_y), np.int64(128 if data.dtype.kind == "i" else 256), out, counts, bad)
             lo[:] = 0
             hi[:] = 0
-            for j in np.flatnonzero(bad):
-                col = data[:, int(cols[j])]
-                lo[j], hi[j] = int(col.min()), int(col.max())
+            for bad_j in np.flatnonzero(bad):
+                col = data[:, int(cols[bad_j])]
+                lo[bad_j], hi[bad_j] = int(col.min()), int(col.max())
         else:
             _order1_scaled_flat_njit(data, cols, np.int64(nbins_y), np.int64(max_nb), out, counts, lo, hi)
     joint_card, h_x, mm_bias = [], [], []

@@ -48,7 +48,8 @@ def embed_texts(
 def _unit(vectors: np.ndarray) -> np.ndarray:
     """Rows of length 1; a row of zeros stays as it is."""
     length = np.linalg.norm(vectors, axis=-1, keepdims=True)
-    return np.divide(vectors, length, out=np.zeros_like(vectors), where=length > 0)
+    unit: np.ndarray = np.divide(vectors, length, out=np.zeros_like(vectors), where=length > 0)
+    return unit
 
 
 def _described(values: np.ndarray, name: str) -> dict[str, float]:
