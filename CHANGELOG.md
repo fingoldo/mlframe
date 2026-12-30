@@ -5,6 +5,10 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ## [Unreleased]
 
+### Added
+
+- `mlframe.feature_engineering.text`: length, punctuation and entropy features, 17 readability scores counted in one pass over the text (4 times faster than `textstat`, same values), sentiment, and similarities of sentence embeddings; `add_text_features` adds them to a polars frame. Install with `mlframe[text]`.
+
 ### Fixed
 
 - Tied values get the same rank in the tail-concentration check, the interaction prerank and the engineered-separability panels; position used to break the tie.

@@ -5,6 +5,7 @@ Submodules:
     basic              - date-part decomposition, symbolic regression entry-point.
     bayesian           - particle filter posterior features on 1-D state.
     bruteforce         - PySR-driven brute-force feature search.
+    text               - length, readability, sentiment and embedding features of free text.
     categorical        - aggregates for categorical / repeated-value series.
     ensemble_features  - per-row disagreement features across N stacked predictors.
     financial          - OHLCV ratios, lags, TA-Lib indicators, market-wide features.

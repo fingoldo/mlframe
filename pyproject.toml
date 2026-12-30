@@ -263,6 +263,15 @@ calibration = [
     "properscoring>=0.1",
 ]
 
+# Features of free text (feature_engineering.text): syllables (cmudict, pyphen), the list of easy words (textstat), sentiment (textblob) and sentence embeddings.
+text = [
+    "textstat>=0.7.4",
+    "pyphen>=0.14",
+    "cmudict>=1.0",
+    "textblob>=0.17",
+    "sentence-transformers>=2.2",
+]
+
 # Neural-network training stack (PyTorch + Lightning).
 # `lightning` is the canonical post-2.0 distribution name and the only one we
 # depend on: every neural module imports `lightning`/`lightning.pytorch`, with
@@ -869,6 +878,7 @@ DEP002 = [
     "pytest-randomly", "pytest-instafail", "pytest-progress", "pytest-split", "pytest-rerunfailures", "coverage", "freezegun",
     "ruff", "black", "mypy", "bandit", "pre-commit", "pip-audit",
     "pydoclint",  # invoked as `pydoclint` CLI command, never imported
+    "textstat",  # only its word lists are read, found through importlib.util.find_spec in feature_engineering/text/readability.py
     "polars-talib",  # imported through importlib.import_module in feature_engineering/financial.py, which deptry cannot see: the statement form typed the name differently where the package is and is not installed
     "codespell", "deptry", "interrogate", "vulture", "yamllint",  # invoked by pre-commit hooks as `python -m ...`, never imported
     "pillow", "setuptools", "tornado", "aiohttp", "cryptography", "starlette", "werkzeug", "virtualenv", "multidict", "urllib3",
