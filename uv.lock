@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.9"
 resolution-markers = [
     "python_full_version == '3.14.*'",
@@ -5700,18 +5700,18 @@ wheels = [
 
 [[package]]
 name = "juliacall"
-version = "0.9.28"
+version = "0.9.24"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform != 'win32'",
     "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "juliapkg" },
+    { name = "juliapkg", version = "0.1.12", source = { registry = "https://pypi.org/simple" } },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8b/3b/7868cf2950693fada87a534d615db865d226272e65900ebc0fbc90ce80a2/juliacall-0.9.28.tar.gz", hash = "sha256:bf4b6f37ebc70e25979b0fc449285a6b6b066bcbbf202d027ca271319d30c5b8", size = 489418, upload-time = "2025-09-17T22:07:11.893Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cb/4b/63965b6ebc97c861b5b565bdfc5fbe942aaf6ac99b1b17427e1369fb4bec/juliacall-0.9.24.tar.gz", hash = "sha256:31bed223489b535e4e8db46bfff4596350c24f757b9c2d17296c07397f75948b", size = 470319, upload-time = "2025-01-22T10:39:49.438Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/5a/9f6a6ff5892d6a1db2d9f3bfe046b87ec056bf0c53ee73ac238f171f2cf1/juliacall-0.9.28-py3-none-any.whl", hash = "sha256:f6562b76947bea4fe42175a871f6283443d7874a830d1ecd07d0c01f000f7955", size = 12269, upload-time = "2025-09-17T22:07:10.685Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/88/bc544390a0bbf1eb425540b2ba2abe0d478c31d3002a703fdb640f4abc2a/juliacall-0.9.24-py3-none-any.whl", hash = "sha256:f1d7b718228c477aeba770290647f3b2d0052f683da891b4e9f88c1e1da0a394", size = 11950, upload-time = "2025-01-22T10:39:47.389Z" },
 ]
 
 [[package]]
@@ -5726,7 +5726,7 @@ resolution-markers = [
     "python_full_version == '3.10.*'",
 ]
 dependencies = [
-    { name = "juliapkg" },
+    { name = "juliapkg", version = "0.1.26", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d6/25/58cd25408a347f848174528f2d77b2da5d2b31fef19b0c2ba30571a39745/juliacall-0.9.35.tar.gz", hash = "sha256:7b1ad7572aff3651bbe4fa554140f0f5fd970c9820d998af6ae0deb98a270ad3", size = 499488, upload-time = "2026-06-08T07:37:55.526Z" }
 wheels = [
@@ -5735,15 +5735,35 @@ wheels = [
 
 [[package]]
 name = "juliapkg"
+version = "0.1.12"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform != 'win32'",
+    "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform == 'win32'",
+]
+dependencies = [
+    { name = "semantic-version" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1c/1f/97e118a4840ef507d62a28880908a4f960d60e5ad6ed6f7430407ff8a489/juliapkg-0.1.12.tar.gz", hash = "sha256:8bd0af7ce08083e22fb9b082b909bf3f42253086cc37912e938748adf86685b9", size = 17995, upload-time = "2024-05-11T23:57:10.199Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/ba/120578eed6a0a58b30761fb168dfb3958a883018f8f86a149cd856a64ab5/juliapkg-0.1.12-py3-none-any.whl", hash = "sha256:b9be07eea9ce3c345f7f232ede787bdd4f9c0c36fb1f3c61cc444ba338400476", size = 15983, upload-time = "2024-05-11T23:57:08.598Z" },
+]
+
+[[package]]
+name = "juliapkg"
 version = "0.1.26"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version == '3.14.*'",
+    "python_full_version == '3.13.*'",
+    "python_full_version == '3.12.*'",
+    "python_full_version == '3.11.*'",
+    "python_full_version == '3.10.*'",
+]
 dependencies = [
-    { name = "filelock", version = "3.19.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
-    { name = "filelock", version = "3.32.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10' and python_full_version < '3.15'" },
-    { name = "semver", version = "3.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
-    { name = "semver", version = "3.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10' and python_full_version < '3.15'" },
-    { name = "tomli", version = "2.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
-    { name = "tomli", version = "2.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10' and python_full_version < '3.15'" },
+    { name = "filelock", version = "3.32.7", source = { registry = "https://pypi.org/simple" } },
+    { name = "semver" },
+    { name = "tomli", version = "2.4.1", source = { registry = "https://pypi.org/simple" } },
     { name = "tomlkit" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d6/51/6529dfff40ed34f335d487be5134852bc20eb64821c07151f02ba78caeb9/juliapkg-0.1.26.tar.gz", hash = "sha256:2716b6d5abcbeecb059794c569e40a6c7ec8ce2c66a4a56e01ac822d251e42a1", size = 25790, upload-time = "2026-08-14T14:32:29.483Z" }
@@ -7483,7 +7503,7 @@ all = [
     { name = "pycddlib-standalone", marker = "sys_platform != 'win32'" },
     { name = "pymongo" },
     { name = "pynndescent" },
-    { name = "pysr", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
+    { name = "pysr", version = "1.5.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
     { name = "pysr", version = "2.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10' and python_full_version < '3.15'" },
     { name = "pytorch-lightning", version = "2.6.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10' and python_full_version < '3.15'" },
     { name = "pywavelets", version = "1.6.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
@@ -7611,7 +7631,7 @@ feature-engineering = [
     { name = "mlxtend" },
     { name = "optbinning" },
     { name = "optuna" },
-    { name = "pysr", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
+    { name = "pysr", version = "1.5.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
     { name = "pysr", version = "2.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10' and python_full_version < '3.15'" },
     { name = "rapidfuzz", version = "3.13.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10' or python_full_version >= '3.15'" },
     { name = "rapidfuzz", version = "3.14.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
@@ -12065,7 +12085,7 @@ wheels = [
 
 [[package]]
 name = "pysr"
-version = "2.2.0"
+version = "1.5.10"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform != 'win32'",
@@ -12073,16 +12093,16 @@ resolution-markers = [
 ]
 dependencies = [
     { name = "click", version = "8.1.8", source = { registry = "https://pypi.org/simple" } },
-    { name = "juliacall", version = "0.9.28", source = { registry = "https://pypi.org/simple" } },
+    { name = "juliacall", version = "0.9.24", source = { registry = "https://pypi.org/simple" } },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" } },
     { name = "pandas" },
     { name = "scikit-learn", version = "1.6.1", source = { registry = "https://pypi.org/simple" } },
     { name = "sympy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c5/a0/0bd9d1b67486aeccac8c70d38711f30f243883aa943265f895a6d8378ccb/pysr-2.2.0.tar.gz", hash = "sha256:e9c21c518a62aaf7ab00a40e6c3caf864d7257487c02b71a0c12bdbd66d940bc", size = 2536033, upload-time = "2026-09-02T01:37:51.989Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3d/30/774fa751e86af935c9b89ae9a1480b748e3cca7df7743710a2f751901106/pysr-1.5.10.tar.gz", hash = "sha256:1f6bfc424dc9f22d07a6d36eb98c54ca2755893ad534a8805e4fbcd9b8208767", size = 2398585, upload-time = "2026-03-30T17:37:01.198Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/19/60216c0fb6786fb47d5777a1414af8197f1e7ffb4514b9eb0a6b399a8070/pysr-2.2.0-py3-none-any.whl", hash = "sha256:fbff5a89cd62a8c71328567a06af4a81a40634a86e4ef53714950670ca395e55", size = 151961, upload-time = "2026-09-02T01:37:50.096Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/64/87547c34d4e88aa8c7976fa1be8627ab8a06fccb4d8710224391f6df8a0d/pysr-1.5.10-py3-none-any.whl", hash = "sha256:856dc287beb7bc652f0ddbc6f5aa3540c278ab2180a61fd02727984f72dc26a6", size = 99301, upload-time = "2026-03-30T17:37:00.172Z" },
 ]
 
 [[package]]
@@ -14903,32 +14923,21 @@ wheels = [
 ]
 
 [[package]]
-name = "semver"
-version = "3.0.4"
+name = "semantic-version"
+version = "2.10.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform != 'win32'",
-    "python_full_version >= '3.9.2' and python_full_version < '3.10' and sys_platform == 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/72/d1/d3159231aec234a59dd7d601e9dd9fe96f3afff15efd33c1070019b26132/semver-3.0.4.tar.gz", hash = "sha256:afc7d8c584a5ed0a11033af086e8af226a9c0b206f313e0301f8dd7b6b589602", size = 269730, upload-time = "2025-01-24T13:19:27.617Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7d/31/f2289ce78b9b473d582568c234e104d2a342fd658cc288a7553d83bb8595/semantic_version-2.10.0.tar.gz", hash = "sha256:bdabb6d336998cbb378d4b9db3a4b56a1e3235701dc05ea2690d9a997ed5041c", size = 52289, upload-time = "2022-05-26T13:35:23.454Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a6/24/4d91e05817e92e3a61c8a21e08fd0f390f5301f1c448b137c57c4bc6e543/semver-3.0.4-py3-none-any.whl", hash = "sha256:9c824d87ba7f7ab4a1890799cec8596f15c1241cb473404ea1cb0c55e4b04746", size = 17912, upload-time = "2025-01-24T13:19:24.949Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/23/8146aad7d88f4fcb3a6218f41a60f6c2d4e3a72de72da1825dc7c8f7877c/semantic_version-2.10.0-py2.py3-none-any.whl", hash = "sha256:de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177", size = 15552, upload-time = "2022-05-26T13:35:21.206Z" },
 ]
 
 [[package]]
 name = "semver"
-version = "3.2.1"
+version = "3.1.3"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*'",
-    "python_full_version == '3.11.*'",
-    "python_full_version == '3.10.*'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/4c/2a055b8b795e8df3c21f72a2a2ba0fb5e3b740d70d271add8738f1c67036/semver-3.2.1.tar.gz", hash = "sha256:0758c6e930eaa92d1fa6522cdfaed9f1d7d960e969e690a9438bbcf87fbe8cde", size = 298720, upload-time = "2026-12-06T07:29:12.889Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/53/9a5ad827127982b7d8e4a5b9d95fcc50c9eb5dec06a4990a9455c77236c8/semver-3.1.3.tar.gz", hash = "sha256:87c113ec65f76e40fa471cce41041382cecf8516240d97e0d8b29d866a0557d1", size = 294258, upload-time = "2026-11-26T09:59:26.013Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3f/13/2c23d0ff6afa5e70478bf372a5e2e6289aafb45d9719c4bdaaf5763d25c1/semver-3.2.1-py3-none-any.whl", hash = "sha256:51f2a9e3d7104549ee62a6e8951a9bcec81d4b9b99b4525b268ce2d42f137278", size = 20346, upload-time = "2026-12-06T07:29:11.247Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/9b/62a54478970a9a56b08cef0fb95d8fd1ae22f4859565bcb3fea0395ed92d/semver-3.1.3-py3-none-any.whl", hash = "sha256:3d0612c1d1e7fd52371329f466b0de4a84ffb57fc082b546b9d90657ce77b835", size = 19835, upload-time = "2026-11-26T09:59:24.707Z" },
 ]
 
 [[package]]
