@@ -23,8 +23,8 @@ MRMR(verbose=0, random_seed=0, n_jobs=1, **kw).fit(*F._make(20000, 30, 1))
 data = F._make(int(os.environ.get("N", "100000")), 100, 0)
 
 main_id = threading.get_ident()
-buckets = collections.defaultdict(collections.Counter)
-workers = collections.defaultdict(list)
+buckets: collections.defaultdict[int, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+workers: collections.defaultdict[int, list[int]] = collections.defaultdict(list)
 stop = threading.Event()
 t0 = time.perf_counter()
 
@@ -58,9 +58,9 @@ for b in sorted(buckets):
     top = buckets[b].most_common(4)
     w = workers[b]
     print(f"{b*6:4d}-{b*6+6:4d}s workers_in_mlframe avg {sum(w)/max(1,len(w)):4.1f} | " + " | ".join(f"{k} x{v}" for k, v in top))
-total = collections.Counter()
+total: collections.Counter[str] = collections.Counter()
 for b in buckets:
     total.update(buckets[b])
 print("TOP LINES overall (samples of 0.25 s)")
-for k, v in total.most_common(40):
-    print(f"{v:5d} {v*0.25:7.1f}s  {k}")
+for line, samples in total.most_common(40):
+    print(f"{samples:5d} {samples*0.25:7.1f}s  {line}")
